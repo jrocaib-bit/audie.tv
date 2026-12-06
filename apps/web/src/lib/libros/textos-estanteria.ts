@@ -3,7 +3,7 @@ import { ETIQUETA_VER_LIBRO, FRASE_EN_PREPARACION, LEYENDA_ESTANTERIA, MENSAJES_
 /** Cadenas fijas de la estantería. Un test comprueba que no llevan `;`, `—` ni `–`. */
 export const TEXTOS_ESTANTERIA = {
   titulo: "Estantería de libros",
-  desliza: "Desliza para ver los 16 volúmenes",
+  desliza: "Desliza para ver los 17 volúmenes",
   toca: "Toca un libro para abrirlo",
   leyenda: LEYENDA_ESTANTERIA,
   cerrar: "Cerrar",

@@ -1,4 +1,4 @@
-import { ETIQUETA_VER_LIBRO, altCubierta, botonesFicha, etiquetaLomo, paletaFicha, type AccionFicha, type MockLibros, type VistaLector, type VolumenEstanteria } from "@audite/domain";
+import { ETIQUETA_VER_LIBRO, FRASE_EN_PREPARACION, LEYENDA_ESTANTERIA, altCubierta, botonesFicha, etiquetaLomo, paletaFicha, type AccionFicha, type MockLibros, type VistaLector, type VolumenEstanteria } from "@audite/domain";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
@@ -7,6 +7,7 @@ import { clienteLibrosApp } from "./cliente";
 import { baseContenido } from "./config";
 import { precargarCubierta, precargarLibro } from "./datos";
 import { urlCubierta, urlLomo } from "./estanteria-datos";
+import { Cubierta } from "./cubierta";
 import { LETRA } from "./estilos";
 import { TEXTO_PISTA, mostrarPista, pistaVista, recordarPista, vaiven } from "./pista";
 import { useColoresLibros } from "./tema";
@@ -23,8 +24,14 @@ const MS_VOLTEO = 450;
 export const COLOR_ESTANTE = "#E8E2D8";
 const COLOR_DESLIZADOR = "#B9AE9C";
 
-const LEYENDA = "Los volúmenes 1 a 10 tienen adelanto gratis. Los volúmenes 11 a 16 están en preparación.";
-const FRASE_PREPARACION = "Este volumen se está preparando. Aquí podrás leerlo cuando esté listo.";
+const LEYENDA = LEYENDA_ESTANTERIA;
+const FRASE_PREPARACION = FRASE_EN_PREPARACION;
+
+function LomoEstante({ uri, color }: { uri: string; color: string }) {
+  const [fallo, setFallo] = useState(false);
+  if (fallo) return <View accessible={false} style={{ width: "100%", height: "100%", backgroundColor: color }} />;
+  return <Image source={{ uri }} accessible={false} style={{ width: "100%", height: "100%" }} resizeMode="contain" onError={() => setFallo(true)} />;
+}
 
 /** Estantería ligera: lomos en horizontal y una hoja con la ficha. Sin dependencias nuevas. */
 export function EstanteriaApp({ volumenes, mock }: { volumenes: VolumenEstanteria[]; mock: MockLibros | null }) {
@@ -101,7 +108,7 @@ export function EstanteriaApp({ volumenes, mock }: { volumenes: VolumenEstanteri
               onPress={() => abrir(v)}
               style={{ width: ANCHO_LOMO, height: ALTO_LOMO, opacity: v.disponibilidad === "borrador" ? 0.62 : 1 }}
             >
-              <Image source={{ uri: urlLomo(base, v.volumen) }} accessible={false} style={{ width: "100%", height: "100%" }} resizeMode="contain" />
+              <LomoEstante uri={urlLomo(base, v.volumen)} color={v.color} />
             </Pressable>
           </Animated.View>
         ))}
@@ -136,6 +143,8 @@ function HojaFicha({ v, mock, onCerrar }: { v: VolumenEstanteria; mock: MockLibr
   const [giro] = useState(() => new Animated.Value(0));
   const [reducido, setReducido] = useState(false);
   const [vista, setVista] = useState<VistaLector | null>(null);
+  const [falloLomo, setFalloLomo] = useState(false);
+  const [falloCubierta, setFalloCubierta] = useState(false);
 
   useEffect(() => {
     let vivo = true;
@@ -185,20 +194,36 @@ function HojaFicha({ v, mock, onCerrar }: { v: VolumenEstanteria; mock: MockLibr
         <ScrollView contentContainerStyle={{ alignItems: "center", paddingTop: 64, paddingBottom: 40, paddingHorizontal: 22, gap: 14 }}>
           <View style={{ width: ANCHO_CUBIERTA, height: ALTO_CUBIERTA, alignItems: "center", justifyContent: "center" }}>
             {reducido ? (
-              <Animated.Image source={{ uri: urlCubierta(base, v.volumen) }} accessibilityLabel={altCubierta(v)} style={{ width: ANCHO_CUBIERTA, height: ALTO_CUBIERTA, borderWidth: 1, borderColor: "rgba(0,0,0,0.35)", shadowColor: "#000", shadowOpacity: 0.3, shadowRadius: 10, shadowOffset: { width: 0, height: 6 }, opacity: plano }} />
+              falloCubierta ? (
+                <Cubierta volumen={v.volumen} titulo={v.titulo} ancho={ANCHO_CUBIERTA} />
+              ) : (
+                <Animated.Image source={{ uri: urlCubierta(base, v.volumen) }} accessibilityLabel={altCubierta(v)} onError={() => setFalloCubierta(true)} style={{ width: ANCHO_CUBIERTA, height: ALTO_CUBIERTA, borderWidth: 1, borderColor: "rgba(0,0,0,0.35)", shadowColor: "#000", shadowOpacity: 0.3, shadowRadius: 10, shadowOffset: { width: 0, height: 6 }, opacity: plano }} />
+              )
             ) : (
               <>
-                <Animated.Image
-                  source={{ uri: urlLomo(base, v.volumen) }}
-                  accessible={false}
-                  resizeMode="contain"
-                  style={{ position: "absolute", width: Math.round((ALTO_CUBIERTA * 120) / 1470), height: ALTO_CUBIERTA, opacity: lomoOpacidad, transform: [{ perspective: 900 }, { rotateY: lomoGira }] }}
-                />
-                <Animated.Image
-                  source={{ uri: urlCubierta(base, v.volumen) }}
-                  accessibilityLabel={altCubierta(v)}
-                  style={{ position: "absolute", width: ANCHO_CUBIERTA, height: ALTO_CUBIERTA, borderWidth: 1, borderColor: "rgba(0,0,0,0.35)", shadowColor: "#000", shadowOpacity: 0.3, shadowRadius: 10, shadowOffset: { width: 0, height: 6 }, opacity: cubiertaOpacidad, transform: [{ perspective: 900 }, { rotateY: cubiertaGira }] }}
-                />
+                {falloLomo ? (
+                  <Animated.View style={{ position: "absolute", width: Math.round((ALTO_CUBIERTA * 120) / 1470), height: ALTO_CUBIERTA, backgroundColor: v.color, opacity: lomoOpacidad, transform: [{ perspective: 900 }, { rotateY: lomoGira }] }} />
+                ) : (
+                  <Animated.Image
+                    source={{ uri: urlLomo(base, v.volumen) }}
+                    accessible={false}
+                    resizeMode="contain"
+                    onError={() => setFalloLomo(true)}
+                    style={{ position: "absolute", width: Math.round((ALTO_CUBIERTA * 120) / 1470), height: ALTO_CUBIERTA, opacity: lomoOpacidad, transform: [{ perspective: 900 }, { rotateY: lomoGira }] }}
+                  />
+                )}
+                {falloCubierta ? (
+                  <Animated.View style={{ position: "absolute", opacity: cubiertaOpacidad, transform: [{ perspective: 900 }, { rotateY: cubiertaGira }] }}>
+                    <Cubierta volumen={v.volumen} titulo={v.titulo} ancho={ANCHO_CUBIERTA} />
+                  </Animated.View>
+                ) : (
+                  <Animated.Image
+                    source={{ uri: urlCubierta(base, v.volumen) }}
+                    accessibilityLabel={altCubierta(v)}
+                    onError={() => setFalloCubierta(true)}
+                    style={{ position: "absolute", width: ANCHO_CUBIERTA, height: ALTO_CUBIERTA, borderWidth: 1, borderColor: "rgba(0,0,0,0.35)", shadowColor: "#000", shadowOpacity: 0.3, shadowRadius: 10, shadowOffset: { width: 0, height: 6 }, opacity: cubiertaOpacidad, transform: [{ perspective: 900 }, { rotateY: cubiertaGira }] }}
+                  />
+                )}
               </>
             )}
           </View>

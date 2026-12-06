@@ -108,7 +108,7 @@ export default async function Page({ params, searchParams }: Params) {
           </div>
           <div className="w-28 md:col-start-1 md:row-span-2 md:row-start-1 md:w-full" data-cubierta-landing="">
             {volumen ? (
-              <PortadaLanding volumen={volumen.volumen} alt={ui === "en" ? `Cover of «${titulo}», volume ${volumen.volumen}, Audite collection.` : altCubierta({ volumen: volumen.volumen, titulo })} />
+              <PortadaLanding volumen={volumen.volumen} titulo={titulo} libroBiblico={ficha.libro_biblico} alt={ui === "en" ? `Cover of «${titulo}», volume ${volumen.volumen}, Audite collection.` : altCubierta({ volumen: volumen.volumen, titulo })} />
             ) : (
               <Cubierta volumen={ficha.volumen} titulo={titulo} libroBiblico={ficha.libro_biblico} compactaMovil />
             )}

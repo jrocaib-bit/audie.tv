@@ -65,7 +65,7 @@ describe("estantería, render en servidor", () => {
 
   it("lleva la leyenda y la pista de desliz", () => {
     expect(html).toContain(LEYENDA_ESTANTERIA);
-    expect(html).toContain("Desliza para ver los 16 volúmenes");
+    expect(html).toContain("Desliza para ver los 17 volúmenes");
   });
 });
 

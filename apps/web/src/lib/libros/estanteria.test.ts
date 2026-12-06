@@ -63,7 +63,7 @@ describe("validación", () => {
     for (const malo of [
       null, "x", [], {},
       { ...volumenBueno, volumen: 0 },
-      { ...volumenBueno, volumen: 17 },
+      { ...volumenBueno, volumen: 18 },
       { ...volumenBueno, volumen: 1.5 },
       { ...volumenBueno, id: "../x" },
       { ...volumenBueno, id: "Mayusculas" },
@@ -85,7 +85,9 @@ describe("validación", () => {
     expect(validarEstanteria({ volumenes: "x" })).toBeNull();
     expect(validarEstanteria({ volumenes: [] })).toBeNull();
     expect(validarEstanteria({ volumenes: [{ ...volumenBueno, volumen: 99 }] })).toBeNull();
-    expect(validarEstanteria({ volumenes: Array.from({ length: 17 }, () => volumenBueno) })).toBeNull();
+    expect(validarEstanteria({ volumenes: Array.from({ length: 18 }, () => volumenBueno) })).toBeNull();
+    expect(validarVolumen({ ...volumenBueno, volumen: 17 })?.volumen).toBe(17);
+    expect(validarEstanteria({ volumenes: [{ ...volumenBueno, volumen: 17, id: "decimoseptimo" }] })?.map((v) => v.volumen)).toEqual([17]);
     const lista = validarEstanteria({ volumenes: [volumenBueno, volumenBueno, { ...volumenBueno, volumen: 2, id: "segundo" }, { basura: true }] });
     expect(lista?.map((v) => v.volumen)).toEqual([2, 4]);
   });

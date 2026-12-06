@@ -5,7 +5,7 @@
  * ni imágenes de libros: solo este lector tolerante. Sin origen o sin archivo devuelve `null` y la
  * portada de Libros mantiene el índice en cuadrícula.
  */
-import { textoLimpio, type Disponibilidad, type EpisodioDestacado, type VolumenEstanteria } from "@audite/domain";
+import { esVolumenCatalogo, textoLimpio, VOLUMEN_MAXIMO, type Disponibilidad, type EpisodioDestacado, type VolumenEstanteria } from "@audite/domain";
 import { ID_LIBRO, leerJsonLibros } from "./almacen";
 import { cargarCatalogo } from "./carga";
 
@@ -40,7 +40,7 @@ export function validarVolumen(valor: unknown): Omit<VolumenEstanteria, "disponi
   const sinopsis = cadena(v.sinopsis, 1200);
   const credito = cadena(v.credito_obra, 600);
   const total = v.episodios_total;
-  if (typeof volumen !== "number" || !Number.isInteger(volumen) || volumen < 1 || volumen > 16) return null;
+  if (typeof volumen !== "number" || !esVolumenCatalogo(volumen)) return null;
   if (!id || !ID_LIBRO.test(id) || !libro || !titulo || subtitulo === null || rotulo === null) return null;
   if (!color || !COLOR.test(color) || sinopsis === null || credito === null) return null;
   if (typeof v.borrador !== "boolean") return null;
@@ -68,7 +68,7 @@ export function validarVolumen(valor: unknown): Omit<VolumenEstanteria, "disponi
 export function validarEstanteria(dato: unknown): Omit<VolumenEstanteria, "disponibilidad">[] | null {
   if (!dato || typeof dato !== "object") return null;
   const lista = (dato as { volumenes?: unknown }).volumenes;
-  if (!Array.isArray(lista) || lista.length > 16) return null;
+  if (!Array.isArray(lista) || lista.length > VOLUMEN_MAXIMO) return null;
   const vistos = new Set<number>();
   const ids = new Set<string>();
   const validos = lista.flatMap((bruto) => {

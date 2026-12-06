@@ -163,7 +163,7 @@ describe("nombres inválidos", () => {
     expect(doble.firmas).toHaveLength(0);
     expect(await cargarTexto("../x")).toBeNull();
     expect(await cargarTexto("A")).toBeNull();
-    for (const malo of ["../lomo-01.webp", "lomo-17.webp", "Lomo-01.webp", "lomo-01.png", "estanteria.json", "lomo-01.webp/../x"]) {
+    for (const malo of ["../lomo-01.webp", "lomo-18.webp", "Lomo-01.webp", "lomo-01.png", "estanteria.json", "lomo-01.webp/../x"]) {
       expect(NOMBRE_PORTADA.test(malo), malo).toBe(false);
       expect(await leerPortada(malo), malo).toBeNull();
     }
