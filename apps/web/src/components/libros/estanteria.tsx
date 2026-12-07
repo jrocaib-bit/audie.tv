@@ -18,6 +18,7 @@ import {
 import { consultarVista, hayProgreso } from "@/lib/libros/acceso-cliente";
 import { destinoAccion } from "@/lib/libros/landing";
 import { TEXTOS_ESTANTERIA, verEpisodios } from "@/lib/libros/textos-estanteria";
+import { Cubierta } from "./cubierta";
 import "./estanteria.css";
 
 const SIZES_CUBIERTA = "(min-width: 768px) min(22vw, 320px), min(46vw, 190px)";
@@ -97,13 +98,30 @@ function fotogramas(zona: HTMLElement, caja: HTMLElement, enlace: HTMLElement, a
   return alReves ? lista.reverse().map((f, i) => ({ ...f, offset: [0, 0.6, 1][i] })) : lista;
 }
 
+function LomoConRespaldo({ volumen, color }: { volumen: number; color: string }) {
+  const [fallo, setFallo] = useState(false);
+  if (fallo) return <span className="est-lomo-respaldo" style={{ background: color }} aria-hidden="true" />;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={urlPortada(archivoPortada("lomo", volumen, "webp"))} width={120} height={1470} alt="" loading="eager" decoding="async" onError={() => setFallo(true)} />
+  );
+}
+
 function PictureCubierta({ volumen, titulo, className, imgRef }: { volumen: number; titulo: string; className?: string; imgRef?: React.Ref<HTMLImageElement> }) {
+  const [fallo, setFallo] = useState(false);
   const f = fuentesCubierta(volumen);
+  if (fallo) {
+    return (
+      <div className={className}>
+        <Cubierta volumen={volumen} titulo={titulo} compacta />
+      </div>
+    );
+  }
   return (
     <picture>
       <source type="image/avif" srcSet={f.avif} sizes={SIZES_CUBIERTA} />
       <source type="image/webp" srcSet={f.webp} sizes={SIZES_CUBIERTA} />
-      <img ref={imgRef} className={className} src={f.base} width={480} height={720} decoding="async" alt={altCubierta({ volumen, titulo })} />
+      <img ref={imgRef} className={className} src={f.base} width={480} height={720} decoding="async" alt={altCubierta({ volumen, titulo })} onError={() => setFallo(true)} />
     </picture>
   );
 }
@@ -303,8 +321,7 @@ function Escena({ lang, v, mock, vista, modo, suave, fase, enlace, onCerrar, onT
             ) : (
               <div ref={caja} className="est-libro" data-caja="">
                 <div className="est-cara est-lomo-cara">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={urlPortada(archivoPortada("lomo", v.volumen, "webp"))} width={120} height={1470} alt="" decoding="async" />
+                  <LomoConRespaldo volumen={v.volumen} color={v.color} />
                 </div>
                 <div className="est-cara est-cubierta-cara"><PictureCubierta volumen={v.volumen} titulo={v.titulo} imgRef={cubierta} /></div>
                 <div className="est-cara est-dorso-cara" />
@@ -469,8 +486,7 @@ export function Estanteria({ lang, volumenes, mock, libroInicial }: { lang: stri
                     onPointerDown={() => precargarCubierta(v.volumen)}
                     onFocus={() => precargarCubierta(v.volumen)}
                   >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={urlPortada(archivoPortada("lomo", v.volumen, "webp"))} width={120} height={1470} alt="" loading="eager" decoding="async" />
+                    <LomoConRespaldo volumen={v.volumen} color={v.color} />
                   </a>
                 </li>
               ))}

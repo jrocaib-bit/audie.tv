@@ -2,7 +2,7 @@ import Link from "next/link";
 import { MENSAJES_LIBROS, type LibroFicha, type RecomendacionLibro } from "@audite/domain";
 
 const TONOS = ["#3C2A1E", "#243028", "#4A3424", "#2A241C", "#3A2C22", "#1E2A32"] as const;
-const ROMANOS = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI"];
+const ROMANOS = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII"];
 
 export function romano(n: number): string {
   return ROMANOS[n] ?? String(n);

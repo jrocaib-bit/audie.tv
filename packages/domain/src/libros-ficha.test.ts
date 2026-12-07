@@ -19,6 +19,8 @@ describe("textos de la estantería", () => {
     expect(altCubierta({ volumen: 3, titulo: "X" })).toBe("Cubierta de «X», volumen 3, de la colección Audite.");
     expect(archivoPortada("lomo", 3, "webp")).toBe("lomo-03.webp");
     expect(archivoPortada("cubierta", 16, "avif", 960)).toBe("cubierta-16-960.avif");
+    expect(archivoPortada("cubierta", 17, "webp", 480)).toBe("cubierta-17-480.webp");
+    expect(archivoPortada("lomo", 17, "webp")).toBe("lomo-17.webp");
     expect(archivoPortada("cubierta", 1, "webp")).toBe("cubierta-01-480.webp");
   });
 });

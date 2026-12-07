@@ -1,5 +1,5 @@
 /** Datos de la estantería en la app. Sin React Native: se puede probar con Vitest. */
-import { archivoPortada, etiquetaLegible, textoLimpio, type Disponibilidad, type VolumenEstanteria } from "@audite/domain";
+import { archivoPortada, esVolumenCatalogo, etiquetaLegible, textoLimpio, type Disponibilidad, type VolumenEstanteria } from "@audite/domain";
 
 const DISPONIBILIDADES: Disponibilidad[] = ["lectura", "preparandose", "borrador"];
 
@@ -24,7 +24,7 @@ export function leerVolumenes(dato: unknown): VolumenEstanteria[] {
     const v = bruto as Record<string, unknown>;
     const id = texto(v.id);
     const titulo = texto(v.titulo);
-    if (typeof v.volumen !== "number" || v.volumen < 1 || v.volumen > 16 || !id || !titulo) continue;
+    if (typeof v.volumen !== "number" || !esVolumenCatalogo(v.volumen) || !id || !titulo) continue;
     if (!DISPONIBILIDADES.includes(v.disponibilidad as Disponibilidad)) continue;
     const episodios = Array.isArray(v.episodios_destacados) ? v.episodios_destacados : [];
     salida.push({

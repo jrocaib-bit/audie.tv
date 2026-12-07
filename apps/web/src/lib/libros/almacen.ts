@@ -15,8 +15,8 @@ import path from "node:path";
 import { clienteServicio } from "./acceso";
 
 export const ID_LIBRO = /^[a-z0-9][a-z0-9-]{0,80}$/;
-/** Solo estos nombres: lomo-01.webp, cubierta-16-960.avif. Nada de rutas. */
-export const NOMBRE_PORTADA = /^(lomo|cubierta)-(0[1-9]|1[0-6])(-(480|960))?\.(webp|avif)$/;
+/** Solo estos nombres: lomo-01.webp, cubierta-17-960.avif. Nada de rutas. */
+export const NOMBRE_PORTADA = /^(lomo|cubierta)-(0[1-9]|1[0-7])(-(480|960))?\.(webp|avif)$/;
 const RUTA_JSON = /^(libros\.json|portadas\/web\/estanteria\.json|(?:json|prueba)\/[a-z0-9][a-z0-9-]{0,80}\.json)$/;
 const SUBRUTA_PORTADAS = "portadas/web";
 

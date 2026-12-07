@@ -25,6 +25,14 @@ export type VolumenEstanteria = {
   disponibilidad: Disponibilidad;
 };
 
+/** Número más alto de volumen que la estantería y las portadas admiten. */
+export const VOLUMEN_MINIMO = 1;
+export const VOLUMEN_MAXIMO = 17;
+
+export function esVolumenCatalogo(valor: number): boolean {
+  return Number.isInteger(valor) && valor >= VOLUMEN_MINIMO && valor <= VOLUMEN_MAXIMO;
+}
+
 export type AccionFicha = "leer" | "prueba" | "premium" | "entrar";
 export type BotonFicha = { accion: AccionFicha; etiqueta: string; nivel: "primario" | "secundario" | "enlace" };
 
