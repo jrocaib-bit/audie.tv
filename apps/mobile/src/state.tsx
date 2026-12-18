@@ -55,6 +55,22 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { AppState } from "react-native";
 import { aplicarEstiloResumenes, type CapaEstilo } from "./resumenes-estilo";
 import { debeReafirmarSesion, MODO_AUDIO, REAFIRMAR_MS } from "./audio-sesion";
+import {
+  ESPERA_BUSQUEDA_MS,
+  ESPERA_PLAY_MS,
+  actualizarBusqueda,
+  actualizarIntencion,
+  destinoDeSalto,
+  limitar,
+  nuevaBusqueda,
+  nuevaIntencion,
+  posicionMostrada,
+  sonandoMostrado,
+  type Busqueda,
+  type Intencion,
+} from "./reproductor";
+/** Espera máxima por la URL del episodio anterior antes de empezar el actual (ms). */
+const ESPERA_ANTERIOR_MS = 250;
 const contentBase = baseDeContenido();
 
 const indice = indiceJson as AppCatalog;
@@ -111,7 +127,8 @@ type MobileLibrary = {
   colaIds: string[];
   posCola: number;
   siguiente: () => void;
-  anterior: () => void;
+  /** Pasados 3 s vuelve al principio, como en un reproductor de música. Con `directo` va siempre al episodio anterior. */
+  anterior: (opciones?: { directo?: boolean }) => void;
   irAPos: (pos: number) => void;
   /** Vuelve a pedir el audio del episodio actual. */
   reintentar: () => void;
@@ -190,9 +207,27 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
   loadedIdRef.current = loadedId;
   /** Hasta que no suena, la posición del reproductor puede ser la del episodio anterior. */
   const playedSinceLoad = useRef(false);
+  /** Búsqueda pedida que el reproductor aún no confirma: la barra y los tiempos la enseñan al momento. */
+  const busquedaRef = useRef<Busqueda | null>(null);
+  /** Play o pausa pedido que el reproductor aún no confirma: el icono cambia al momento. */
+  const intencionRef = useRef<Intencion | null>(null);
+  /** Posición real informada por el reproductor en el último render. */
+  const tiempoRealRef = useRef(0);
+  const [, setPulso] = useState(0);
+  /** Vuelve a pintar cuando caduca una posición o un play optimista aunque el reproductor no mande nada. */
+  const repintarEn = useCallback((ms: number) => {
+    setPulso((n) => n + 1);
+    setTimeout(() => setPulso((n) => n + 1), ms + 50);
+  }, []);
+  const sonandoAhora = useCallback(() => {
+    const real = statusRef.current.playing;
+    intencionRef.current = actualizarIntencion(intencionRef.current, real, Date.now());
+    return sonandoMostrado(real, intencionRef.current);
+  }, []);
 
   const fallar = useCallback((error: ErrorAudio) => {
     console.warn(`[audio] ${error}`);
+    intencionRef.current = null;
     setErrorAudio(error);
     setEstadoAudio("error");
   }, []);
@@ -299,6 +334,7 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
       const token = ++loadToken.current;
       playedSinceLoad.current = false;
       ultimoTerminado.current = null;
+      busquedaRef.current = null;
       setLoadedId(null);
       setErrorAudio(null);
       setEstadoAudio("cargando");
@@ -307,12 +343,12 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // Sin nada cargado todavía.
       }
-      await setAudioModeAsync(MODO_AUDIO).catch(() => undefined);
-      const archivos = await leerDescargas();
+      const [, archivos] = await Promise.all([setAudioModeAsync(MODO_AUDIO).catch(() => undefined), leerDescargas()]);
       if (token !== loadToken.current) return;
       const pos = posicionEn(colaRef.current, target.id, contextoRef.current.pos ?? 0);
       const plan = planVentana(colaRef.current, pos < 0 ? 0 : pos, grabado, 2);
-      // El vecino anterior se resuelve a la vez que el actual; no se espera más de un instante.
+      // El vecino anterior se resuelve a la vez que el actual. Si no está listo enseguida, el actual empieza sin él:
+      // insertarlo después delante reconstruye la lista nativa en iOS y corta el audio.
       const previoP = plan.anterior ? resolverUri(plan.anterior.id, archivos, cacheAudio.current) : null;
       const actual = await resolverUri(target.id, archivos, cacheAudio.current);
       if (token !== loadToken.current) return;
@@ -320,7 +356,7 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
         fallar(actual.error);
         return;
       }
-      const previo = previoP ? await Promise.race([previoP, new Promise<null>((res) => setTimeout(() => res(null), 1200))]) : null;
+      const previo = previoP ? await Promise.race([previoP, new Promise<null>((res) => setTimeout(() => res(null), ESPERA_ANTERIOR_MS))]) : null;
       if (token !== loadToken.current) return;
       try {
         playlist.clear();
@@ -338,12 +374,15 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
         playlist.playbackRate = settingsRef.current.rate;
         const resume = resumePosition(progressRef.current.episodes[target.id], target.durationSeconds);
         if (resume > 0) void playlist.seekTo(resume);
+        // Hasta que el reproductor informe, la barra enseña el punto de partida y no la posición del episodio anterior.
+        busquedaRef.current = nuevaBusqueda(resume, Date.now());
         refrescarBloqueo(ids.length - 1);
         setLoadedId(target.id);
         playedSinceLoad.current = true;
         if (reproducir) {
           reafirmarSesion();
           playlist.play();
+          intencionRef.current = nuevaIntencion(true, Date.now());
         }
         void ampliarVentana(token, pos < 0 ? 0 : pos);
       } catch (error) {
@@ -374,6 +413,8 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
         if (renovarRef.current(true)) return;
         reafirmarSesion();
         playlist.play();
+        intencionRef.current = nuevaIntencion(true, Date.now());
+        repintarEn(ESPERA_PLAY_MS);
         return;
       }
       currentIdRef.current = target.id;
@@ -400,7 +441,7 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
       setErrorAudio(null);
       void loadEpisode(target, opciones.reproducir ?? true);
     },
-    [fijarContexto, loadEpisode, playlist, setPendiente],
+    [fijarContexto, loadEpisode, playlist, repintarEn, setPendiente],
   );
   playEpisodeRef.current = (id) => reproducirEpisodio(id);
 
@@ -463,6 +504,7 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
       setTieneActualGuardado(true);
       void AsyncStorage.setItem(STORAGE_KEYS.current, id);
       playedSinceLoad.current = true;
+      busquedaRef.current = null;
       setErrorAudio(null);
       setEstadoAudio("listo");
       refrescarBloqueo(indice);
@@ -552,7 +594,14 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
   const cargado = Boolean(episode) && loadedId === episode?.id;
   // Cada episodio tiene un solo segmento; el índice de la lista nativa es el de la ventana, no el del segmento.
   const index = 0;
-  const globalTime = episode && cargado ? (episode.segments[index]?.startSeconds ?? 0) + status.currentTime : episode ? resumePosition(progress.episodes[episode.id], episode.durationSeconds) : 0;
+  const ahoraMs = Date.now();
+  const tiempoReal = episode && cargado ? (episode.segments[index]?.startSeconds ?? 0) + status.currentTime : episode ? resumePosition(progress.episodes[episode.id], episode.durationSeconds) : 0;
+  tiempoRealRef.current = tiempoReal;
+  busquedaRef.current = cargado ? actualizarBusqueda(busquedaRef.current, tiempoReal, ahoraMs) : null;
+  intencionRef.current = actualizarIntencion(intencionRef.current, status.playing, ahoraMs);
+  // Lo que se enseña: la posición buscada y el play o pausa pedidos mientras el reproductor no los confirma.
+  const globalTime = posicionMostrada(tiempoReal, busquedaRef.current);
+  const sonando = sonandoMostrado(status.playing, intencionRef.current);
   const wholeSecond = Math.floor(globalTime);
   if (episode && cargado) ultimaPosicion.current = { id: episode.id, t: globalTime, dur: episode.durationSeconds };
 
@@ -643,9 +692,25 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
   const seekGlobal = useCallback(
     (seconds: number) => {
       if (!episode) return;
-      void playlist.seekTo(Math.min(Math.max(seconds, 0), episode.durationSeconds));
+      const destino = limitar(seconds, 0, episode.durationSeconds);
+      if (loadedIdRef.current === episode.id) {
+        busquedaRef.current = nuevaBusqueda(destino, Date.now());
+        repintarEn(ESPERA_BUSQUEDA_MS);
+      }
+      void playlist.seekTo(destino);
     },
-    [playlist, episode],
+    [playlist, episode, repintarEn],
+  );
+
+  /** Salto relativo. Parte de la búsqueda pendiente, así varios toques seguidos de ±15 s se suman. */
+  const seekBy = useCallback(
+    (delta: number) => {
+      if (!episode) return;
+      const real = tiempoRealRef.current;
+      const pendiente = actualizarBusqueda(busquedaRef.current, real, Date.now());
+      seekGlobal(destinoDeSalto(real, pendiente, delta, episode.durationSeconds));
+    },
+    [episode, seekGlobal],
   );
 
   const siguienteCola = useCallback(() => {
@@ -661,15 +726,15 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
     reproducirEpisodio(v.id, { pos: v.pos, forzar: true });
   }, [playlist, reproducirEpisodio, status.currentIndex]);
 
-  const anteriorCola = useCallback(() => {
+  const anteriorCola = useCallback((opciones?: { directo?: boolean }) => {
     // Como en un reproductor de música: pasados unos segundos, «anterior» vuelve al principio.
-    if (loadedIdRef.current && status.currentTime > 3) {
-      void playlist.seekTo(0);
+    if (!opciones?.directo && loadedIdRef.current && posicionMostrada(tiempoRealRef.current, busquedaRef.current) > 3) {
+      seekGlobal(0);
       return;
     }
     const v = vecino(colaRef.current, contextoRef.current.pos ?? 0, -1, grabado);
     if (!v) {
-      void playlist.seekTo(0);
+      seekGlobal(0);
       return;
     }
     const ventana = ventanaRef.current;
@@ -678,7 +743,7 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     reproducirEpisodio(v.id, { pos: v.pos, forzar: true });
-  }, [playlist, reproducirEpisodio, status.currentIndex, status.currentTime]);
+  }, [playlist, reproducirEpisodio, seekGlobal, status.currentIndex]);
 
   const value: MobileLibrary = {
     catalog,
@@ -694,7 +759,7 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
       plannedMinutes: settings.dailyMinutes,
     }),
     globalTime,
-    playing: status.playing,
+    playing: sonando,
     updateSettings,
     addEpisode: (id) => writePath(addToPath(path, id, ids, new Date().toISOString()).path),
     removeEpisode: (id) => writePath(removeFromPath(path, id, new Date().toISOString()).path),
@@ -725,13 +790,19 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
         reproducirEpisodio(episode.id, { forzar: true });
         return;
       }
-      if (status.playing) playlist.pause();
-      else if (!renovarRef.current(true)) {
+      // El icono cambia al momento. Se lee lo pedido y no el render, así dos toques rápidos no se pisan.
+      if (sonandoAhora()) {
+        intencionRef.current = nuevaIntencion(false, Date.now());
+        playlist.pause();
+        repintarEn(ESPERA_PLAY_MS);
+      } else if (!renovarRef.current(true)) {
+        intencionRef.current = nuevaIntencion(true, Date.now());
         reafirmarSesion();
         playlist.play();
+        repintarEn(ESPERA_PLAY_MS);
       }
     },
-    seekBy: (delta) => seekGlobal(globalTime + delta),
+    seekBy,
     seek: (seconds) => seekGlobal(seconds),
     restart: () => seekGlobal(0),
     setRate: (rate) => {
