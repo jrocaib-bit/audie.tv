@@ -1,14 +1,14 @@
 import type { RecomendacionLibro } from "@audite/domain";
 import { useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { clienteLibrosApp } from "./cliente";
 import { rutaDeRecomendacion } from "./config";
 import { Cubierta } from "./cubierta";
 import { LETRA } from "./estilos";
 
-/** «Libros que comentan este episodio». Si la API no devuelve nada, no pinta nada. */
-export function LibrosDelEpisodio({ episodioId }: { episodioId: string }) {
+/** «Libros que comentan este episodio». Si la API no devuelve nada, no pinta nada. Solo se repinta al cambiar de episodio. */
+export const LibrosDelEpisodio = memo(function LibrosDelEpisodio({ episodioId }: { episodioId: string }) {
   const router = useRouter();
   const [libros, setLibros] = useState<RecomendacionLibro[]>([]);
   useEffect(() => {
@@ -35,4 +35,4 @@ export function LibrosDelEpisodio({ episodioId }: { episodioId: string }) {
       ))}
     </View>
   );
-}
+});

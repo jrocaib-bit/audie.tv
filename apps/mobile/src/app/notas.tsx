@@ -31,7 +31,7 @@ export default function Notas() {
       <TextInput value={texto} onChangeText={setTexto} placeholder={es ? "Nota del versículo" : "Verse note"} placeholderTextColor={colors.muted} autoCorrect textContentType="none" autoComplete="off" returnKeyType="done" blurOnSubmit style={{ minHeight: 48, color: colors.ink, borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 12 }} />
       <Pressable
         onPress={() => {
-          const siguiente = agregarNota(datos, { episodeId: episodio, versiculo: "1:1", texto, segundo: library.globalTime }, new Date().toISOString());
+          const siguiente = agregarNota(datos, { episodeId: episodio, versiculo: "1:1", texto, segundo: library.tiempoActual() }, new Date().toISOString());
           if (siguiente) void guardar(siguiente);
           setTexto("");
         }}

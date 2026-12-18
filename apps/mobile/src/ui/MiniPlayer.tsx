@@ -2,6 +2,7 @@ import { useRef } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ActivityIndicator, Animated, PanResponder, Text, View } from "react-native";
 import { accionDeDeslizar, esDeslizarHorizontal, limitar } from "../reproductor";
+import { useTiempo } from "../state";
 import { fonts } from "../theme";
 import { BARRA, SOMBRA_FLOTANTE } from "./barra-flotante";
 import { Icono } from "./Icono";
@@ -13,9 +14,9 @@ import { haptico, useMovimientoReducido, type Paleta } from "./tema";
 /** Lo que se desplaza la tarjeta al deslizar: sigue al dedo a medias y con tope, como pista discreta. */
 const DESLIZ_MAX = 36;
 
-type Props = { c: Paleta; sobrePestanas?: boolean; src: string; titulo: string; subtitulo: string; fraccion: number; jugando: boolean; etiquetaPlay: string; cargando?: boolean; error?: string; haySiguiente?: boolean; onSiguiente?: () => void; etiquetaSiguiente?: string; hayAnterior?: boolean; onAnterior?: () => void; onToggle: () => void; onAbrir: () => void };
+type Props = { c: Paleta; sobrePestanas?: boolean; src: string; titulo: string; subtitulo: string; duracion: number; jugando: boolean; etiquetaPlay: string; cargando?: boolean; error?: string; haySiguiente?: boolean; onSiguiente?: () => void; etiquetaSiguiente?: string; hayAnterior?: boolean; onAnterior?: () => void; onToggle: () => void; onAbrir: () => void };
 
-export function MiniPlayer({ c, sobrePestanas = true, src, titulo, subtitulo, fraccion, jugando, etiquetaPlay, cargando, error, haySiguiente, onSiguiente, etiquetaSiguiente, hayAnterior, onAnterior, onToggle, onAbrir }: Props) {
+export function MiniPlayer({ c, sobrePestanas = true, src, titulo, subtitulo, duracion, jugando, etiquetaPlay, cargando, error, haySiguiente, onSiguiente, etiquetaSiguiente, hayAnterior, onAnterior, onToggle, onAbrir }: Props) {
   const insets = useSafeAreaInsets();
   const reducir = useMovimientoReducido();
   const desliz = useRef(new Animated.Value(0)).current;
@@ -69,9 +70,15 @@ export function MiniPlayer({ c, sobrePestanas = true, src, titulo, subtitulo, fr
             </Pulsable>
           ) : null}
         </View>
-        <ProgressBar fraccion={fraccion} color="#C9A96E" pista="#2E2924" alto={3} seguir={250} />
+        <BarraMini duracion={duracion} />
       </Pulsable>
       </Animated.View>
     </View>
   );
+}
+
+/** Solo la barra fina sigue al reloj: el resto del mini reproductor no se repinta con cada tick. */
+function BarraMini({ duracion }: { duracion: number }) {
+  const tiempo = useTiempo();
+  return <ProgressBar fraccion={Math.min(1, tiempo / Math.max(1, duracion))} color="#C9A96E" pista="#2E2924" alto={3} seguir={250} />;
 }

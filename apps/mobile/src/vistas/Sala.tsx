@@ -31,6 +31,7 @@ import { Icono } from "../ui/Icono";
 import { Pulsable } from "../ui/Pulsable";
 import { haptico, useMovimientoReducido, useTema } from "../ui/tema";
 import { useContextoCatalogo } from "../ui/useHoy";
+import { useDelTiempo } from "../state";
 import { useReproducir } from "../ui/useReproducir";
 import { useSesion } from "../ui/useSesion";
 
@@ -72,11 +73,13 @@ export default function LaSala() {
     [episodioId, library.catalog.episodes],
   );
 
-  const artworkCue = useMemo(() => {
-    if (library.currentEpisode?.id !== episodioId || library.catalog.cues.length === 0) return null;
-    const frame = frameAt(library.catalog.cues, library.catalog.captions, library.globalTime, true);
-    return library.catalog.artworks.find((item) => item.id === frame.artworkId) ?? null;
-  }, [episodioId, library.catalog.artworks, library.catalog.captions, library.catalog.cues, library.currentEpisode?.id, library.globalTime]);
+  // Solo repinta cuando cambia la obra del momento, no con cada tick del reloj.
+  const conCues = library.currentEpisode?.id === episodioId && library.catalog.cues.length > 0;
+  const artworkIdCue = useDelTiempo((t) => (conCues ? frameAt(library.catalog.cues, library.catalog.captions, t, true).artworkId : null));
+  const artworkCue = useMemo(
+    () => (artworkIdCue ? library.catalog.artworks.find((item) => item.id === artworkIdCue) ?? null : null),
+    [artworkIdCue, library.catalog.artworks],
+  );
 
   const ficha = useMemo(() => fichaMuseoObra(episodioId, lang, artworkCue), [artworkCue, episodioId, lang]);
   const bucle = useMemo(() => bucleDe(episodioId), [episodioId]);
