@@ -9,7 +9,8 @@ import { vecino } from "../cola";
 import { infoEpisodio } from "../hoy";
 import { BucleCuadro } from "../bucle-cuadro";
 import { LibrosDelEpisodio } from "../libros/recomendados";
-import { baseDeContenido, uriDeObra } from "../entorno";
+import { baseDeContenido } from "../entorno";
+import { fuenteDeObra } from "../obras-bundle";
 import { dark, fonts } from "../theme";
 import { textoErrorAudio, tx } from "../textos";
 import { Boton, Chip } from "../ui/Basicos";
@@ -109,7 +110,7 @@ export default function NowPlaying() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.gallery }}>
-      {src ? <Image source={{ uri: uriDeObra(src) }} blurRadius={40} resizeMode="cover" accessibilityElementsHidden style={[StyleSheet.absoluteFill, { opacity: 0.35 }]} /> : null}
+      {src ? <Image source={fuenteDeObra(src)} blurRadius={40} resizeMode="cover" accessibilityElementsHidden style={[StyleSheet.absoluteFill, { opacity: 0.35 }]} /> : null}
       <LinearGradient colors={["rgba(12,11,9,0.2)", "rgba(12,11,9,0.7)", c.gallery]} locations={[0, 0.55, 0.85]} style={StyleSheet.absoluteFill} pointerEvents="none" />
       <View style={{ zIndex: 2, elevation: 16, shadowOpacity: 0, shadowColor: "transparent", paddingTop: insets.top + MARGEN_SOBRE_ROTULO, paddingHorizontal: 12, paddingBottom: MARGEN_BAJO_ROTULO, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
         <Pulsable onPress={() => router.back()} label={t.cerrar} hitSlop={8} escala={0.9} style={{ width: 48, height: ALTO_FILA_ROTULO, alignItems: "center", justifyContent: "center" }}>
@@ -173,7 +174,7 @@ export default function NowPlaying() {
                   </View>
                 ) : (
                   <View style={{ width: anchoObra, height: altoObra, borderRadius: 14, overflow: "hidden", backgroundColor: "#0C0B09", shadowColor: "#000", shadowOpacity: 0.55, shadowRadius: 24, shadowOffset: { width: 0, height: 12 }, elevation: 12 }}>
-                    <Image source={{ uri: uriDeObra(src) }} resizeMode="contain" accessibilityLabel={alt || cargado.info.titulo} style={StyleSheet.absoluteFill} />
+                    <Image source={fuenteDeObra(src)} resizeMode="contain" accessibilityLabel={alt || cargado.info.titulo} style={StyleSheet.absoluteFill} />
                   </View>
                 )}
               </View>
@@ -213,7 +214,7 @@ export default function NowPlaying() {
         ) : (
           <>
             <View style={{ paddingHorizontal: 24 }}>
-              <Scrubber valor={library.globalTime} maximo={episode.durationSeconds} onBuscar={(s) => library.seekBy(s - library.globalTime)} color={c.accent} pista="rgba(244,236,226,0.18)" texto={c.muted} etiqueta={t.posicion} />
+              <Scrubber valor={library.globalTime} maximo={episode.durationSeconds} onBuscar={library.seek} color={c.accent} pista="rgba(244,236,226,0.18)" texto={c.muted} etiqueta={t.posicion} tintaEtiqueta={c.accentInk} />
             </View>
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 }}>
               <Pulsable onPress={library.anterior} disabled={!cola.hayAnterior} label={t.anteriorEp} haptica escala={0.88} style={{ width: 48, height: 56, alignItems: "center", justifyContent: "center", opacity: cola.hayAnterior ? 1 : 0.3 }}>
