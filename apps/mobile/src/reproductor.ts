@@ -1,3 +1,5 @@
+import { vecino } from "./cola";
+
 /**
  * Lógica pura del reproductor: barra de tiempo, posición optimista, saltos de ±15 s y
  * play/pausa inmediato. Sin React para poder probarla con vitest.
@@ -99,4 +101,64 @@ export function accionDeDeslizar(dx: number, vx: number, umbral = 60, velocidad 
 /** El gesto es horizontal y claro: se puede quitar el toque al botón para deslizar. */
 export function esDeslizarHorizontal(dx: number, dy: number, minimo = 12): boolean {
   return Math.abs(dx) > minimo && Math.abs(dx) > Math.abs(dy) * 1.5;
+}
+
+/** El gesto es hacia abajo y claro: la cabecera de «Ahora» puede quedarse el toque para cerrar. */
+export function esDeslizarAbajo(dx: number, dy: number, minimo = 12): boolean {
+  return dy > minimo && dy > Math.abs(dx) * 1.5;
+}
+
+/** Al soltar: cierra si se bajó lo bastante o con un tirón rápido. */
+export function cierraAlSoltar(dy: number, vy: number, umbral = 80, velocidad = 0.8): boolean {
+  return dy >= umbral || (vy >= velocidad && dy >= umbral / 3);
+}
+
+/**
+ * Ventana nativa: ids que faltan al final para que tras `indiceActual` vengan los `queridos`.
+ * Solo se añade al final. Si lo que hay detrás del actual ya no coincide con lo querido, no se añade nada
+ * (insertar delante reconstruye la lista nativa y corta el audio).
+ */
+export function faltanEnVentana(ventana: readonly string[], indiceActual: number, queridos: readonly string[]): string[] {
+  for (let k = 0; k < queridos.length; k += 1) {
+    const hay = ventana[indiceActual + 1 + k];
+    if (hay === undefined) return indiceActual + 1 + k === ventana.length ? queridos.slice(k) : [];
+    if (hay !== queridos[k]) return [];
+  }
+  return [];
+}
+
+/**
+ * Paso inmediato con la lista nativa: si el vecino pedido ya está justo al lado del índice esperado,
+ * se avanza o retrocede en la lista sin recargar. Devuelve el índice de destino o null si hay que cargar.
+ */
+export function pasoEnVentana(ventana: readonly string[], indiceEsperado: number, dir: 1 | -1, id: string): number | null {
+  const destino = indiceEsperado + dir;
+  return ventana[destino] === id ? destino : null;
+}
+
+/**
+ * Cambio de pista que informa el reproductor nativo. Se acepta si cuadra con la ventana actual:
+ * la lista nativa no tiene más pistas que la ventana (si tiene más, es un estado viejo de antes de la última carga)
+ * y el índice existe en ella. La ventana puede ir por delante del nativo justo después de añadir al final.
+ */
+export function cambioNativoValido({ indice, pistasNativas, ventana, esperado }: { indice: number; pistasNativas: number; ventana: readonly string[]; esperado: number }): boolean {
+  if (indice === esperado) return false;
+  if (pistasNativas > ventana.length) return false;
+  if (indice < 0 || indice >= pistasNativas) return false;
+  return ventana[indice] !== undefined;
+}
+
+export type Paso = { tipo: "ventana"; destino: number; id: string; pos: number } | { tipo: "cargar"; id: string; pos: number };
+
+/**
+ * Siguiente (dir 1) o anterior (dir -1) en la cola. Con el audio cargado y el vecino al lado en la lista nativa,
+ * se pasa en la lista (`ventana`). Si no, hay que cargarlo. null si no hay vecino.
+ * Se parte del índice esperado y de la posición de cola ya actualizados por el paso anterior, no del estado
+ * que informa el nativo, así dos pasos seguidos avanzan dos episodios.
+ */
+export function decidirPaso({ cola, pos, ventana, indiceEsperado, cargado, dir, grabado }: { cola: readonly string[]; pos: number; ventana: readonly string[]; indiceEsperado: number; cargado: boolean; dir: 1 | -1; grabado: (id: string) => boolean }): Paso | null {
+  const v = vecino(cola, pos, dir, grabado);
+  if (!v) return null;
+  const destino = cargado ? pasoEnVentana(ventana, indiceEsperado, dir, v.id) : null;
+  return destino != null ? { tipo: "ventana", destino, id: v.id, pos: v.pos } : { tipo: "cargar", id: v.id, pos: v.pos };
 }

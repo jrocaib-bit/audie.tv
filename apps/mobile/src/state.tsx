@@ -51,7 +51,7 @@ import { leerDescargas } from "./descargas";
 import { obraDeEpisodio, obraWebp } from "../../../packages/content/src/obras-visibles";
 import { baseDeContenido, uriDeObra } from "./entorno";
 import { setAudioModeAsync, useAudioPlaylist, useAudioPlaylistStatus } from "expo-audio";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import { aplicarEstiloResumenes, type CapaEstilo } from "./resumenes-estilo";
 import { debeReafirmarSesion, MODO_AUDIO, REAFIRMAR_MS } from "./audio-sesion";
@@ -60,7 +60,10 @@ import {
   ESPERA_PLAY_MS,
   actualizarBusqueda,
   actualizarIntencion,
+  cambioNativoValido,
+  decidirPaso,
   destinoDeSalto,
+  faltanEnVentana,
   limitar,
   nuevaBusqueda,
   nuevaIntencion,
@@ -69,8 +72,13 @@ import {
   type Busqueda,
   type Intencion,
 } from "./reproductor";
+import { crearReloj, type Reloj } from "./reloj";
 /** Espera máxima por la URL del episodio anterior antes de empezar el actual (ms). */
 const ESPERA_ANTERIOR_MS = 250;
+/** Tras cargar o cambiar de episodio desde la app, se ignoran los cambios de pista nativos durante este tiempo (ms). */
+const CALMA_CAMBIO_MS = 800;
+/** Cada cuántos segundos de escucha se guarda el avance mientras suena (también al pausar, terminar y salir). */
+const INTERVALO_PROGRESO_S = 5;
 const contentBase = baseDeContenido();
 
 const indice = indiceJson as AppCatalog;
@@ -93,6 +101,7 @@ const nombresCola: NombresCola = {
   },
 };
 const grabado = (id: string) => episodiosPorId.has(id);
+const duraciones = Object.fromEntries(reproducibles.map((item) => [item.id, item.durationSeconds]));
 
 type MobileLibrary = {
   catalog: AppCatalog;
@@ -101,7 +110,8 @@ type MobileLibrary = {
   path: ListeningPath;
   hydrated: boolean;
   daily: DailyPlan;
-  globalTime: number;
+  /** Posición del episodio en este momento, para leerla al pulsar algo. Para pintarla usa `useTiempo`. */
+  tiempoActual: () => number;
   playing: boolean;
   updateSettings: (patch: Partial<Settings>) => void;
   addEpisode: (id: string) => void;
@@ -145,11 +155,34 @@ type MobileLibrary = {
 const CLAVE_PENDIENTE = "audite.pendiente.v1";
 
 const MobileContext = createContext<MobileLibrary | null>(null);
+const RelojContext = createContext<Reloj>(crearReloj());
 
 export function useMobileLibrary(): MobileLibrary {
   const value = useContext(MobileContext);
   if (!value) throw new Error("useMobileLibrary must be used inside MobileProvider");
   return value;
+}
+
+/** Posición de reproducción en segundos. Repinta solo el componente que la usa, 4 veces por segundo. */
+export function useTiempo(): number {
+  const reloj = useContext(RelojContext);
+  return useSyncExternalStore(reloj.subscribe, reloj.get, reloj.get);
+}
+
+/** Algo que depende del tiempo pero cambia poco (p. ej. la obra o el subtítulo). Solo repinta cuando cambia el resultado. */
+export function useDelTiempo<T extends string | number | boolean | null>(calcular: (segundos: number) => T): T {
+  const reloj = useContext(RelojContext);
+  const ref = useRef(calcular);
+  ref.current = calcular;
+  const leer = useCallback(() => ref.current(reloj.get()), [reloj]);
+  return useSyncExternalStore(reloj.subscribe, leer, leer);
+}
+
+/** Función estable que siempre llama a la última versión: el valor del contexto no cambia por recrearla. */
+function useEstable<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R {
+  const ref = useRef(fn);
+  ref.current = fn;
+  return useCallback((...args: A) => ref.current(...args), []);
 }
 
 async function readJson(key: string): Promise<unknown> {
@@ -309,24 +342,38 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
     return resultado.ok ? { ok: true, uri: resultado.url } : { ok: false, error: resultado.error };
   }, []);
 
-  /** Añade al final de la lista nativa los siguientes que se puedan escuchar. Se detiene en el primero que falle. */
-  const ampliarVentana = useCallback(
-    async (token: number, pos: number) => {
+  /**
+   * Añade al final de la lista nativa los siguientes que se puedan escuchar. Se detiene en el primero que falle.
+   * Las ampliaciones van en fila: dos seguidas (al pasar rápido de episodio) no añaden la misma pista dos veces.
+   * Lo que falta se calcula con la posición de la cola en el momento de añadir, no en el de pedirlo.
+   */
+  const filaAmpliar = useRef<Promise<void>>(Promise.resolve());
+  const ampliarAhora = useCallback(
+    async (token: number) => {
       const archivos = await leerDescargas();
-      const querido = planVentana(colaRef.current, pos, grabado, 2).siguientes;
-      const indiceActual = indiceEsperado.current;
-      for (let k = 0; k < querido.length; k += 1) {
+      for (let vuelta = 0; vuelta < 4; vuelta += 1) {
         if (token !== loadToken.current) return;
-        const yaEsta = ventanaRef.current[indiceActual + 1 + k];
-        if (yaEsta) continue;
-        const r = await resolverUri(querido[k]!.id, archivos, cacheAudio.current);
+        const queridos = () => planVentana(colaRef.current, contextoRef.current.pos ?? 0, grabado, 2).siguientes.map((v) => v.id);
+        const id = faltanEnVentana(ventanaRef.current, indiceEsperado.current, queridos())[0];
+        if (!id) return;
+        const r = await resolverUri(id, archivos, cacheAudio.current);
         if (token !== loadToken.current || !r.ok) return;
+        // Mientras se pedía la URL pudo cambiar el episodio: se añade solo si sigue faltando ese mismo.
+        if (faltanEnVentana(ventanaRef.current, indiceEsperado.current, queridos())[0] !== id) continue;
         playlist.add({ uri: r.uri });
-        ventanaRef.current = [...ventanaRef.current, querido[k]!.id];
+        ventanaRef.current = [...ventanaRef.current, id];
         refrescarBloqueo(indiceEsperado.current);
       }
     },
     [playlist, refrescarBloqueo, resolverUri],
+  );
+  const ampliarVentana = useCallback(
+    (token: number) => {
+      const tarea = filaAmpliar.current.then(() => ampliarAhora(token)).catch((error: unknown) => console.warn("[audio] ventana", error));
+      filaAmpliar.current = tarea;
+      return tarea;
+    },
+    [ampliarAhora],
   );
 
   const loadEpisode = useCallback(
@@ -384,7 +431,7 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
           playlist.play();
           intencionRef.current = nuevaIntencion(true, Date.now());
         }
-        void ampliarVentana(token, pos < 0 ? 0 : pos);
+        void ampliarVentana(token);
       } catch (error) {
         console.warn("[audio] reproductor", error);
         fallar("reproductor");
@@ -465,6 +512,8 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
     const aviso = AppState.addEventListener("change", (estado) => {
       if (temporizador) clearTimeout(temporizador);
       if (estado === "active") renovarRef.current(statusRef.current.playing);
+      // El avance se guarda cada pocos segundos: al salir se guarda el punto exacto.
+      else guardarAvanceRef.current();
       if (!debeReafirmarSesion({ estadoApp: estado, sonando: statusRef.current.playing })) return;
       reafirmarSesion();
       if (estado !== "active") temporizador = setTimeout(reafirmarSesion, REAFIRMAR_MS);
@@ -475,9 +524,12 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
     };
   }, [reafirmarSesion]);
 
-  /** El audio nativo cambió de pista (siguiente desde la pantalla de bloqueo o fin natural del episodio). */
+  /**
+   * Cambio de pista: el nativo cambió solo (pantalla de bloqueo o fin natural) o la app acaba de pedir
+   * siguiente o anterior (`posConocida`). Pone al día cola, episodio y pantalla de bloqueo al momento.
+   */
   const cambioNativo = useCallback(
-    (id: string, indice: number, previo: number) => {
+    (id: string, indice: number, previo: number, posConocida?: number) => {
       const viejo = ultimaPosicion.current;
       if (viejo.id && viejo.dur > 0 && viejo.t >= viejo.dur - 8) {
         setProgress((current) => {
@@ -489,8 +541,10 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
       }
       const cola = colaRef.current;
       const desde = contextoRef.current.pos ?? 0;
-      let pos = -1;
-      if (indice > previo) {
+      let pos = posConocida != null && cola[posConocida] === id ? posConocida : -1;
+      if (pos >= 0) {
+        // Ya se sabe dónde está en la cola.
+      } else if (indice > previo) {
         for (let i = desde + 1; i < cola.length; i += 1) if (cola[i] === id) { pos = i; break; }
       } else {
         for (let i = desde - 1; i >= 0; i -= 1) if (cola[i] === id) { pos = i; break; }
@@ -508,23 +562,28 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
       setErrorAudio(null);
       setEstadoAudio("listo");
       refrescarBloqueo(indice);
-      void ampliarVentana(loadToken.current, pos);
+      void ampliarVentana(loadToken.current);
     },
     [ampliarVentana, fijarContexto, refrescarBloqueo],
   );
 
+  // Recuento para volver a mirar el índice nativo cuando termina la calma tras una carga o un cambio pedido.
+  const [revision, setRevision] = useState(0);
   useEffect(() => {
     const ventana = ventanaRef.current;
-    if (!loadedIdRef.current || status.trackCount !== ventana.length) return;
-    if (Date.now() - cargadoEn.current < 800) return;
+    if (!loadedIdRef.current) return;
     const indice = status.currentIndex;
-    if (indice === indiceEsperado.current) return;
-    const id = ventana[indice];
-    if (!id) return;
+    if (!cambioNativoValido({ indice, pistasNativas: status.trackCount, ventana, esperado: indiceEsperado.current })) return;
+    // Justo después de cargar o de pedir un cambio llegan estados viejos del nativo: se espera y se vuelve a mirar.
+    const falta = CALMA_CAMBIO_MS - (Date.now() - cargadoEn.current);
+    if (falta > 0) {
+      const espera = setTimeout(() => setRevision((n) => n + 1), falta + 20);
+      return () => clearTimeout(espera);
+    }
     const previo = indiceEsperado.current;
     indiceEsperado.current = indice;
-    cambioNativo(id, indice, previo);
-  }, [cambioNativo, status.currentIndex, status.trackCount]);
+    cambioNativo(ventana[indice]!, indice, previo);
+  }, [cambioNativo, revision, status.currentIndex, status.trackCount]);
 
   useEffect(() => {
     void setAudioModeAsync(MODO_AUDIO);
@@ -602,8 +661,15 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
   // Lo que se enseña: la posición buscada y el play o pausa pedidos mientras el reproductor no los confirma.
   const globalTime = posicionMostrada(tiempoReal, busquedaRef.current);
   const sonando = sonandoMostrado(status.playing, intencionRef.current);
-  const wholeSecond = Math.floor(globalTime);
+  // El avance se guarda cada INTERVALO_PROGRESO_S segundos y no cada segundo: cambiar `progress` repinta las pantallas.
+  const tramoProgreso = Math.floor(globalTime / INTERVALO_PROGRESO_S);
   if (episode && cargado) ultimaPosicion.current = { id: episode.id, t: globalTime, dur: episode.durationSeconds };
+
+  // Reloj aparte: solo lo que enseña el tiempo se repinta 4 veces por segundo.
+  const reloj = useRef(crearReloj()).current;
+  useLayoutEffect(() => {
+    reloj.set(globalTime);
+  });
 
   useEffect(() => {
     if (!status.playing) return;
@@ -626,9 +692,21 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
       void AsyncStorage.setItem(STORAGE_KEYS.progress, JSON.stringify(next));
       return next;
     });
-    // Persist about once a second. globalTime is read from the render that crossed that second.
+    // Se guarda cada pocos segundos, al pausar y al terminar. globalTime es el del render que cruzó el tramo.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hydrated, cargado, episode?.id, index, status.didJustFinish, status.playing, wholeSecond]);
+  }, [hydrated, cargado, episode?.id, index, status.didJustFinish, status.playing, tramoProgreso]);
+
+  /** Guarda ya el punto exacto del episodio cargado (al ir a segundo plano). */
+  const guardarAvanceRef = useRef(() => undefined as void);
+  guardarAvanceRef.current = () => {
+    const ultima = ultimaPosicion.current;
+    if (!hydrated || !ultima.id || ultima.id !== loadedIdRef.current || !playedSinceLoad.current) return;
+    setProgress((current) => {
+      const next = recordListen(current, ultima.id, ultima.t, ultima.dur, statusRef.current.playing ? "playing" : "paused", new Date().toISOString());
+      void AsyncStorage.setItem(STORAGE_KEYS.progress, JSON.stringify(next));
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (estadoAudio !== "cargando" || loadedId !== episode?.id) return;
@@ -713,105 +791,145 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
     [episode, seekGlobal],
   );
 
-  const siguienteCola = useCallback(() => {
-    const v = vecino(colaRef.current, contextoRef.current.pos ?? 0, 1, grabado);
-    if (!v) return;
-    const ventana = ventanaRef.current;
-    if (loadedIdRef.current && ventana[status.currentIndex + 1] === v.id) {
-      playlist.next();
-      reafirmarSesion();
-      playlist.play();
-      return;
+  /**
+   * Paso inmediato a un vecino que ya está en la lista nativa. Se usa el índice esperado y no `status.currentIndex`
+   * (que llega hasta 250 ms tarde): así dos pasos seguidos avanzan dos episodios y no repiten ni recargan el mismo.
+   * Cola, episodio y barra se ponen al día en el acto, sin esperar al nativo.
+   */
+  const pasar = (dir: 1 | -1): "hecho" | "sin-vecino" => {
+    const paso = decidirPaso({ cola: colaRef.current, pos: contextoRef.current.pos ?? 0, ventana: ventanaRef.current, indiceEsperado: indiceEsperado.current, cargado: Boolean(loadedIdRef.current), dir, grabado });
+    if (!paso) return "sin-vecino";
+    if (paso.tipo === "ventana") {
+      const previo = indiceEsperado.current;
+      indiceEsperado.current = paso.destino;
+      cargadoEn.current = Date.now();
+      try {
+        if (dir === 1) playlist.next();
+        else playlist.previous();
+        cambioNativo(paso.id, paso.destino, previo, paso.pos);
+        // Retoma donde se dejó, como al cargarlo. Hasta que el nativo lo confirme, la barra no enseña el tiempo del anterior.
+        const destinoEp = episodiosPorId.get(paso.id);
+        const resume = destinoEp ? resumePosition(progressRef.current.episodes[paso.id], destinoEp.durationSeconds) : 0;
+        if (resume > 0) void playlist.seekTo(resume);
+        busquedaRef.current = nuevaBusqueda(resume, Date.now());
+        reafirmarSesion();
+        playlist.play();
+        intencionRef.current = nuevaIntencion(true, Date.now());
+        repintarEn(ESPERA_BUSQUEDA_MS);
+        return "hecho";
+      } catch (error) {
+        console.warn("[audio] cambio de pista", error);
+        indiceEsperado.current = previo;
+      }
     }
-    reproducirEpisodio(v.id, { pos: v.pos, forzar: true });
-  }, [playlist, reproducirEpisodio, status.currentIndex]);
+    reproducirEpisodio(paso.id, { pos: paso.pos, forzar: true });
+    return "hecho";
+  };
 
-  const anteriorCola = useCallback((opciones?: { directo?: boolean }) => {
+  const siguienteCola = useEstable(() => {
+    pasar(1);
+  });
+
+  const anteriorCola = useEstable((opciones?: { directo?: boolean }) => {
     // Como en un reproductor de música: pasados unos segundos, «anterior» vuelve al principio.
     if (!opciones?.directo && loadedIdRef.current && posicionMostrada(tiempoRealRef.current, busquedaRef.current) > 3) {
       seekGlobal(0);
       return;
     }
-    const v = vecino(colaRef.current, contextoRef.current.pos ?? 0, -1, grabado);
-    if (!v) {
-      seekGlobal(0);
-      return;
-    }
-    const ventana = ventanaRef.current;
-    if (loadedIdRef.current && ventana[status.currentIndex - 1] === v.id) {
-      playlist.previous();
-      return;
-    }
-    reproducirEpisodio(v.id, { pos: v.pos, forzar: true });
-  }, [playlist, reproducirEpisodio, seekGlobal, status.currentIndex]);
+    if (pasar(-1) === "sin-vecino") seekGlobal(0);
+  });
 
-  const value: MobileLibrary = {
-    catalog,
-    settings,
-    progress,
-    path,
-    hydrated,
-    daily: dailyListening({
-      path,
+  // Funciones estables: el valor del contexto solo cambia cuando cambia algo que se pinta.
+  const actualizarAjustes = useEstable(updateSettings);
+  const anadirEpisodio = useEstable((id: string) => writePath(addToPath(path, id, ids, new Date().toISOString()).path));
+  const quitarEpisodio = useEstable((id: string) => writePath(removeFromPath(path, id, new Date().toISOString()).path));
+  const irAPos = useEstable((pos: number) => {
+    const id = colaRef.current[pos];
+    if (id) reproducirEpisodio(id, { pos });
+  });
+  const playEpisode = useEstable((id: string, opciones?: { contexto?: ContextoCola; pos?: number }) => reproducirEpisodio(id, opciones));
+  const reintentar = useEstable(() => {
+    if (episode) reproducirEpisodio(episode.id, { forzar: true });
+  });
+  const toggle = useEstable(() => {
+    if (!episode) return;
+    if (!cargado) {
+      reproducirEpisodio(episode.id, { forzar: true });
+      return;
+    }
+    // El icono cambia al momento. Se lee lo pedido y no el render, así dos toques rápidos no se pisan.
+    if (sonandoAhora()) {
+      intencionRef.current = nuevaIntencion(false, Date.now());
+      playlist.pause();
+      repintarEn(ESPERA_PLAY_MS);
+    } else if (!renovarRef.current(true)) {
+      intencionRef.current = nuevaIntencion(true, Date.now());
+      reafirmarSesion();
+      playlist.play();
+      repintarEn(ESPERA_PLAY_MS);
+    }
+  });
+  const saltarRelativo = useEstable(seekBy);
+  const buscar = useEstable((seconds: number) => seekGlobal(seconds));
+  const reiniciar = useEstable(() => seekGlobal(0));
+  const fijarVelocidad = useEstable((rate: PlaybackRate) => {
+    playlist.playbackRate = rate;
+    updateSettings({ rate });
+  });
+  const fijarSueno = useEstable((minutes: SleepMinutes | null) => setSleepUntil(minutes ? sleepDeadline(minutes, Date.now()) : null));
+  const tiempoActual = useEstable(() => reloj.get());
+
+  const daily = useMemo(
+    () => dailyListening({ path, progress, playableIds: ids, durations: duraciones, plannedMinutes: settings.dailyMinutes }),
+    [ids, path, progress, settings.dailyMinutes],
+  );
+  const sleepLabel = formatSleepRemaining(sleepUntil == null ? null : Math.max(0, sleepUntil - clock));
+
+  const value = useMemo<MobileLibrary>(
+    () => ({
+      catalog,
+      settings,
       progress,
-      playableIds: ids,
-      durations: Object.fromEntries(reproducibles.map((item) => [item.id, item.durationSeconds])),
-      plannedMinutes: settings.dailyMinutes,
+      path,
+      hydrated,
+      daily,
+      tiempoActual,
+      playing: sonando,
+      updateSettings: actualizarAjustes,
+      addEpisode: anadirEpisodio,
+      removeEpisode: quitarEpisodio,
+      sesion,
+      pendiente,
+      setPendiente,
+      currentEpisode: episode,
+      cargadoId: loadedId,
+      tieneActualGuardado,
+      estadoAudio,
+      errorAudio,
+      contexto,
+      colaIds,
+      posCola,
+      siguiente: siguienteCola,
+      anterior: anteriorCola,
+      irAPos,
+      playEpisode,
+      reintentar,
+      toggle,
+      seekBy: saltarRelativo,
+      seek: buscar,
+      restart: reiniciar,
+      setRate: fijarVelocidad,
+      setSleep: fijarSueno,
+      sleepLabel,
     }),
-    globalTime,
-    playing: sonando,
-    updateSettings,
-    addEpisode: (id) => writePath(addToPath(path, id, ids, new Date().toISOString()).path),
-    removeEpisode: (id) => writePath(removeFromPath(path, id, new Date().toISOString()).path),
-    sesion,
-    pendiente,
-    setPendiente,
-    currentEpisode: episode,
-    cargadoId: loadedId,
-    tieneActualGuardado,
-    estadoAudio,
-    errorAudio,
-    contexto,
-    colaIds,
-    posCola,
-    siguiente: siguienteCola,
-    anterior: anteriorCola,
-    irAPos: (pos) => {
-      const id = colaRef.current[pos];
-      if (id) reproducirEpisodio(id, { pos });
-    },
-    playEpisode: (id, opciones) => reproducirEpisodio(id, opciones),
-    reintentar: () => {
-      if (episode) reproducirEpisodio(episode.id, { forzar: true });
-    },
-    toggle: () => {
-      if (!episode) return;
-      if (!cargado) {
-        reproducirEpisodio(episode.id, { forzar: true });
-        return;
-      }
-      // El icono cambia al momento. Se lee lo pedido y no el render, así dos toques rápidos no se pisan.
-      if (sonandoAhora()) {
-        intencionRef.current = nuevaIntencion(false, Date.now());
-        playlist.pause();
-        repintarEn(ESPERA_PLAY_MS);
-      } else if (!renovarRef.current(true)) {
-        intencionRef.current = nuevaIntencion(true, Date.now());
-        reafirmarSesion();
-        playlist.play();
-        repintarEn(ESPERA_PLAY_MS);
-      }
-    },
-    seekBy,
-    seek: (seconds) => seekGlobal(seconds),
-    restart: () => seekGlobal(0),
-    setRate: (rate) => {
-      playlist.playbackRate = rate;
-      updateSettings({ rate });
-    },
-    setSleep: (minutes) => setSleepUntil(minutes ? sleepDeadline(minutes, Date.now()) : null),
-    sleepLabel: formatSleepRemaining(sleepUntil == null ? null : Math.max(0, sleepUntil - clock)),
-  };
+    // Las funciones son estables (useEstable). Aquí solo entra lo que se pinta.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [settings, progress, path, hydrated, daily, sonando, sesion, pendiente, episode, loadedId, tieneActualGuardado, estadoAudio, errorAudio, contexto, colaIds, posCola, sleepLabel],
+  );
 
-  return <MobileContext.Provider value={value}>{children}</MobileContext.Provider>;
+  return (
+    <RelojContext.Provider value={reloj}>
+      <MobileContext.Provider value={value}>{children}</MobileContext.Provider>
+    </RelojContext.Provider>
+  );
 }

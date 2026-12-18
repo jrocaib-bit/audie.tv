@@ -1,5 +1,6 @@
-import { useEffect, useRef, type ReactNode } from "react";
-import { ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { memo, useEffect, useRef, type ReactNode } from "react";
+import { Platform, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from "react-native";
+import { ESPERA_CAMBIO_MS, ESTADO_INICIAL, asentar, confirmar, empezarGesto, type EstadoCarrusel } from "./carrusel-logica";
 import { useMovimientoReducido } from "./tema";
 
 type Props = {
@@ -17,52 +18,86 @@ type Props = {
   render: (i: number, activo: boolean) => ReactNode;
 };
 
-/** Paginado horizontal con vecinos asomando. Rebota en los extremos, no da la vuelta. */
-export function Carrusel({ n, indice, onCambia, ancho, alto, vista, separacion = 12, clave, render }: Props) {
-  const ref = useRef<any>(null) // eslint-disable-line @typescript-eslint/no-explicit-any -- el tipo de instancia de ScrollView no se exporta;
+const WEB = Platform.OS === "web";
+
+/**
+ * Paginado horizontal con vecinos asomando. Rebota en los extremos, no da la vuelta.
+ * Cada arrastre del usuario pide como mucho un cambio. El final del impulso y el temporizador de respaldo
+ * no lo piden dos veces, y los desplazamientos programados nunca piden nada.
+ */
+function CarruselBase({ n, indice, onCambia, ancho, alto, vista, separacion = 12, clave, render }: Props) {
+  const ref = useRef<ScrollViewInstance>(null);
   const reducir = useMovimientoReducido();
   const paso = ancho + separacion;
-  const indiceRef = useRef(indice);
-  indiceRef.current = indice;
-  const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const vivo = useRef({ n, indice, paso, onCambia, reducir });
+  vivo.current = { n, indice, paso, onCambia, reducir };
+  const estado = useRef<EstadoCarrusel>(ESTADO_INICIAL);
+  const arrastrando = useRef(false);
+  const enImpulso = useRef(false);
+  /** Hasta cuándo un desplazamiento es nuestro (recolocar) y no del dedo. Solo hace falta en web, sin eventos de arrastre. */
+  const programadoHasta = useRef(0);
+  const respaldo = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const caduca = useRef<ReturnType<typeof setTimeout> | null>(null);
   const primera = useRef(true);
   const claveAnterior = useRef(clave);
-  const programando = useRef(false);
-  const suelta = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const limpiar = () => {
+    if (respaldo.current) clearTimeout(respaldo.current);
+    if (caduca.current) clearTimeout(caduca.current);
+    respaldo.current = null;
+    caduca.current = null;
+  };
+
+  const irA = (i: number, animado: boolean) => {
+    programadoHasta.current = Date.now() + 500;
+    ref.current?.scrollTo({ x: i * vivo.current.paso, animated: animado });
+  };
 
   useEffect(() => {
-    // Si el contenido se rehízo (otra clave), se recoloca de golpe: es la misma imagen en otro sitio.
+    // Llegó el nuevo índice o el contenido se rehízo: el cambio pedido queda resuelto.
     const rehecho = claveAnterior.current !== clave;
-    programando.current = true;
-    if (suelta.current) clearTimeout(suelta.current);
-    ref.current?.scrollTo({ x: indice * paso, animated: !primera.current && !rehecho && !reducir });
+    limpiar();
+    estado.current = confirmar(estado.current);
+    irA(indice, !primera.current && !rehecho && !reducir);
     claveAnterior.current = clave;
     primera.current = false;
-    // Mientras dura el scroll programado no se interpreta el desplazamiento como un gesto.
-    suelta.current = setTimeout(() => { programando.current = false; }, 500);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [indice, clave, paso]);
-  useEffect(() => () => {
-    if (temporizador.current) clearTimeout(temporizador.current);
-    if (suelta.current) clearTimeout(suelta.current);
-  }, []);
+  useEffect(() => limpiar, []);
 
-  const asentar = (x: number) => {
-    if (programando.current) return;
-    const i = Math.min(n - 1, Math.max(0, Math.round(x / paso)));
-    if (i !== indiceRef.current) {
-      onCambia(i);
-      // Si quien manda no se mueve (p. ej. «anterior» que solo reinicia), vuelve al sitio.
-      setTimeout(() => ref.current?.scrollTo({ x: indiceRef.current * paso, animated: !reducir }), 450);
-    } else if (Math.abs(x - i * paso) > 2) {
-      ref.current?.scrollTo({ x: i * paso, animated: !reducir });
+  const alAsentar = (x: number) => {
+    if (respaldo.current) clearTimeout(respaldo.current);
+    respaldo.current = null;
+    const v = vivo.current;
+    const r = asentar(estado.current, { x, paso: v.paso, n: v.n, indice: v.indice, ahora: Date.now() });
+    estado.current = r.estado;
+    if (r.asiento.tipo === "cambiar") {
+      v.onCambia(r.asiento.i);
+      // Si quien manda no se mueve (p. ej. no hay vecino), el carrusel vuelve a su sitio.
+      if (caduca.current) clearTimeout(caduca.current);
+      caduca.current = setTimeout(() => {
+        caduca.current = null;
+        if (!estado.current.pedido) return;
+        estado.current = confirmar(estado.current);
+        irA(vivo.current.indice, !vivo.current.reducir);
+      }, ESPERA_CAMBIO_MS);
+    } else if (r.asiento.tipo === "recolocar") {
+      irA(r.asiento.i, !v.reducir);
     }
   };
+
+  // Respaldo por si no llega el final del impulso (se suelta sin velocidad). Nunca a mitad de arrastre o de impulso.
   const alMover = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const x = e.nativeEvent.contentOffset.x;
-    if (temporizador.current) clearTimeout(temporizador.current);
-    temporizador.current = setTimeout(() => asentar(x), 140);
+    if (WEB && !arrastrando.current && Date.now() > programadoHasta.current) estado.current = empezarGesto(estado.current);
+    if (respaldo.current) clearTimeout(respaldo.current);
+    respaldo.current = setTimeout(() => {
+      respaldo.current = null;
+      if (arrastrando.current || enImpulso.current) return;
+      alAsentar(x);
+    }, 140);
   };
+
   const lado = Math.max(0, (vista - ancho) / 2);
 
   return (
@@ -76,11 +111,21 @@ export function Carrusel({ n, indice, onCambia, ancho, alto, vista, separacion =
         decelerationRate="fast"
         disableIntervalMomentum
         bounces
-        scrollEventThrottle={16}
+        scrollEventThrottle={32}
         onScroll={alMover}
+        onScrollBeginDrag={() => {
+          arrastrando.current = true;
+          estado.current = empezarGesto(estado.current);
+        }}
+        onScrollEndDrag={() => {
+          arrastrando.current = false;
+        }}
+        onMomentumScrollBegin={() => {
+          enImpulso.current = true;
+        }}
         onMomentumScrollEnd={(e) => {
-          if (temporizador.current) clearTimeout(temporizador.current);
-          asentar(e.nativeEvent.contentOffset.x);
+          enImpulso.current = false;
+          alAsentar(e.nativeEvent.contentOffset.x);
         }}
         contentContainerStyle={{ paddingHorizontal: lado, gap: separacion }}
       >
@@ -96,3 +141,5 @@ export function Carrusel({ n, indice, onCambia, ancho, alto, vista, separacion =
     </View>
   );
 }
+
+export const Carrusel = memo(CarruselBase);
