@@ -1,8 +1,8 @@
 import { PLAYBACK_RATES, SLEEP_CHOICES, frameAt, idiomaContenido, textosPanel } from "@audite/domain";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
-import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, Image, PanResponder, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { bucleDe, medidasHueco } from "../bucles";
 import { vecino } from "../cola";
@@ -27,24 +27,18 @@ import { useContextoCatalogo, useEpisodioCargado } from "../ui/useHoy";
 import { supabaseApp } from "../auth";
 import { PanelTextoApp } from "../panel-texto";
 import { cargarTexto, type CargaTexto } from "../texto";
+import { useDelTiempo, useTiempo } from "../state";
+import { cierraAlSoltar, esDeslizarAbajo } from "../reproductor";
 
 const c = dark;
 /** Píxeles del cuadro vecino que asoman a cada lado del carrusel. */
 const ASOMA = 12;
 
+type Cargado = NonNullable<ReturnType<typeof useEpisodioCargado>>;
+
 export default function NowPlaying() {
-  const { library, lang } = useTema();
-  const t = tx(lang);
-  const router = useRouter();
-  const insets = useSafeAreaInsets();
-  const ventana = useWindowDimensions();
+  const { library } = useTema();
   const cargado = useEpisodioCargado();
-  const cola = useCola();
-  const base = useContextoCatalogo();
-  const [sleepIdx, setSleepIdx] = useState(-1);
-  const [verLectura, setVerLectura] = useState(false);
-  const [huecoAlto, setHuecoAlto] = useState(0);
-  const textoEpisodio = useTextoEpisodio(library.currentEpisode?.id ?? null, idiomaContenido(lang));
   const pedido = useLocalSearchParams<{ e?: string }>().e;
   useEffect(() => {
     if (pedido && pedido !== library.currentEpisode?.id && library.hydrated) library.playEpisode(pedido);
@@ -52,15 +46,37 @@ export default function NowPlaying() {
   }, [pedido, library.hydrated]);
   const episode = library.currentEpisode;
   if (!episode || !cargado) return null;
+  return <PantallaAhora cargado={cargado} />;
+}
 
-  const frame = frameAt(library.catalog.cues, library.catalog.captions, library.globalTime, true);
-  const artwork = library.catalog.artworks.find((item) => item.id === frame.artworkId) ?? null;
-  const bucle = bucleDe(episode.id);
+/**
+ * La pantalla no lee el reloj: solo lo leen la barra, el subtítulo y el texto sincronizado.
+ * Así el fondo desenfocado, el carrusel y «Libros» no se repintan 4 veces por segundo.
+ */
+function PantallaAhora({ cargado }: { cargado: Cargado }) {
+  const { library, lang } = useTema();
+  const episode = cargado.episodio;
+  const t = tx(lang);
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const ventana = useWindowDimensions();
+  const cola = useCola();
+  const base = useContextoCatalogo();
+  const [sleepIdx, setSleepIdx] = useState(-1);
+  const [verLectura, setVerLectura] = useState(false);
+  const [huecoAlto, setHuecoAlto] = useState(0);
+  const textoEpisodio = useTextoEpisodio(episode.id, idiomaContenido(lang));
+  const cerrar = useDeslizarParaCerrar(() => router.back());
+
+  // La obra del momento cambia pocas veces por episodio: solo entonces se repinta.
+  const { cues, captions, artworks } = library.catalog;
+  const artworkId = useDelTiempo((s) => frameAt(cues, captions, s, true).artworkId);
+  const artwork = artworkId ? artworks.find((item) => item.id === artworkId) ?? null : null;
+  const bucle = useMemo(() => bucleDe(episode.id), [episode.id]);
   const src = artwork ? artwork.publicPath : cargado.info.src;
   const poster = artwork ? `${baseDeContenido()}${artwork.publicPath}` : "";
   const alt = `${artwork?.title[lang] ?? ""}. ${artwork?.artist[lang] ?? ""}`.trim();
   const hayTexto = library.catalog.captions.length > 0;
-  const cuando = library.settings.captions && frame.captionText ? frame.captionText : "";
   const hayLectura = textoEpisodio.carga.tipo !== "apagado" && textoEpisodio.carga.tipo !== "cargando";
   const rotuloLectura = textosPanel(lang).titulo;
 
@@ -84,7 +100,46 @@ export default function NowPlaying() {
   const previo = vecino(cola.ids, cola.pos, -1, cola.grabado);
   const proximo = vecino(cola.ids, cola.pos, 1, cola.grabado);
   const ids = [previo?.id, episode.id, proximo?.id].filter((x): x is string => Boolean(x));
+  const clavesIds = ids.join("|");
   const centro = previo ? 1 : 0;
+  // Deslizar la obra: a la izquierda el siguiente y a la derecha el anterior, siempre el episodio vecino.
+  const vivo = useRef({ centro, library });
+  vivo.current = { centro, library };
+  const onCambia = useCallback((i: number) => {
+    const { centro: c0, library: lib } = vivo.current;
+    if (i > c0) lib.siguiente();
+    else if (i < c0) lib.anterior({ directo: true });
+  }, []);
+  const conBucle = Boolean(bucle && (bucle.poster || poster));
+  const render = useCallback(
+    (i: number, activo: boolean) => {
+      if (!activo) {
+        const info = infoEpisodio(ids[i]!, base);
+        const a = Math.min(maxAncho, altoObra * info.ratio);
+        return (
+          <View style={{ flex: 1, alignItems: i < centro ? "flex-end" : "flex-start", justifyContent: "center" }}>
+            <ObraMarco src={info.src} style={{ width: a, height: a / info.ratio, borderRadius: 14 }} />
+          </View>
+        );
+      }
+      return (
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+          {bucle && conBucle ? (
+            <View style={{ width: anchoObra, height: altoObra, borderRadius: 16, overflow: "hidden" }}>
+              <BucleCuadro bucle={bucle} poster={bucle.poster || poster} alt={bucle.alt || alt} />
+            </View>
+          ) : (
+            <View style={{ width: anchoObra, height: altoObra, borderRadius: 14, overflow: "hidden", backgroundColor: "#0C0B09", shadowColor: "#000", shadowOpacity: 0.55, shadowRadius: 24, shadowOffset: { width: 0, height: 12 }, elevation: 12 }}>
+              <Image source={fuenteDeObra(src)} resizeMode="contain" accessibilityLabel={alt || cargado.info.titulo} style={StyleSheet.absoluteFill} />
+            </View>
+          )}
+        </View>
+      );
+    },
+    // ids va como clavesIds: el arreglo se rehace en cada render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [clavesIds, base, maxAncho, altoObra, anchoObra, centro, bucle, conBucle, poster, alt, src, cargado.info.titulo],
+  );
   const error = library.errorAudio;
   const cargando = library.estadoAudio === "cargando";
   const ciclarVelocidad = () => {
@@ -110,9 +165,8 @@ export default function NowPlaying() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.gallery }}>
-      {src ? <Image source={fuenteDeObra(src)} blurRadius={40} resizeMode="cover" accessibilityElementsHidden style={[StyleSheet.absoluteFill, { opacity: 0.35 }]} /> : null}
-      <LinearGradient colors={["rgba(12,11,9,0.2)", "rgba(12,11,9,0.7)", c.gallery]} locations={[0, 0.55, 0.85]} style={StyleSheet.absoluteFill} pointerEvents="none" />
-      <View style={{ zIndex: 2, elevation: 16, shadowOpacity: 0, shadowColor: "transparent", paddingTop: insets.top + MARGEN_SOBRE_ROTULO, paddingHorizontal: 12, paddingBottom: MARGEN_BAJO_ROTULO, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+      <FondoObra src={src} />
+      <View {...cerrar.panHandlers} style={{ zIndex: 2, elevation: 16, shadowOpacity: 0, shadowColor: "transparent", paddingTop: insets.top + MARGEN_SOBRE_ROTULO, paddingHorizontal: 12, paddingBottom: MARGEN_BAJO_ROTULO, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
         <Pulsable onPress={() => router.back()} label={t.cerrar} hitSlop={8} escala={0.9} style={{ width: 48, height: ALTO_FILA_ROTULO, alignItems: "center", justifyContent: "center" }}>
           <Icono nombre="abajo" size={30} color={c.ink} />
         </Pulsable>
@@ -125,10 +179,9 @@ export default function NowPlaying() {
       <View style={{ flex: 1, paddingBottom: insets.bottom + 12, overflow: "hidden" }}>
         {hayLectura && verLectura ? (
           <View style={{ flex: 1, minHeight: 220, marginHorizontal: 12, borderRadius: 18, overflow: "hidden" }}>
-            <PanelTextoApp
+            <PanelEnVivo
               carga={textoEpisodio.carga}
               uiLocale={lang}
-              tiempo={library.globalTime}
               onSaltar={library.seek}
               reducirMovimiento={library.settings.reduceMotion}
               onEntrar={() => { library.setPendiente(episode.id); router.push("/cuenta"); }}
@@ -152,34 +205,8 @@ export default function NowPlaying() {
           alto={altoObra}
           separacion={14}
           clave={episode.id}
-          onCambia={(i) => {
-            if (i > centro) library.siguiente();
-            else if (i < centro) library.anterior();
-          }}
-          render={(i, activo) => {
-            if (!activo) {
-              const info = infoEpisodio(ids[i]!, base);
-              const a = Math.min(maxAncho, altoObra * info.ratio);
-              return (
-                <View style={{ flex: 1, alignItems: i < centro ? "flex-end" : "flex-start", justifyContent: "center" }}>
-                  <ObraMarco src={info.src} style={{ width: a, height: a / info.ratio, borderRadius: 14 }} />
-                </View>
-              );
-            }
-            return (
-              <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-                {bucle && (bucle.poster || poster) ? (
-                  <View style={{ width: anchoObra, height: altoObra, borderRadius: 16, overflow: "hidden" }}>
-                    <BucleCuadro bucle={bucle} poster={bucle.poster || poster} alt={bucle.alt || alt} />
-                  </View>
-                ) : (
-                  <View style={{ width: anchoObra, height: altoObra, borderRadius: 14, overflow: "hidden", backgroundColor: "#0C0B09", shadowColor: "#000", shadowOpacity: 0.55, shadowRadius: 24, shadowOffset: { width: 0, height: 12 }, elevation: 12 }}>
-                    <Image source={fuenteDeObra(src)} resizeMode="contain" accessibilityLabel={alt || cargado.info.titulo} style={StyleSheet.absoluteFill} />
-                  </View>
-                )}
-              </View>
-            );
-          }}
+          onCambia={onCambia}
+          render={render}
         />
         </View>
         )}
@@ -198,11 +225,7 @@ export default function NowPlaying() {
           <ProgressBar fraccion={cola.info.fraccion} color={c.accent} pista="rgba(244,236,226,0.16)" alto={4} />
         </Pulsable>
 
-        {cuando && !error ? (
-          <View style={{ marginHorizontal: 20, padding: 14, borderRadius: 18, backgroundColor: "rgba(244,236,226,0.07)" }}>
-            <Text numberOfLines={3} style={{ color: c.ink, fontFamily: fonts.sans, fontSize: 16, lineHeight: 22 }}>{cuando}</Text>
-          </View>
-        ) : null}
+        {library.settings.captions && !error ? <SubtituloEnVivo /> : null}
 
         {error ? (
           <View style={{ paddingHorizontal: 24, gap: 14, alignItems: "stretch" }}>
@@ -213,8 +236,9 @@ export default function NowPlaying() {
           </View>
         ) : (
           <>
-            <View style={{ paddingHorizontal: 24 }}>
-              <Scrubber valor={library.globalTime} maximo={episode.durationSeconds} onBuscar={library.seek} color={c.accent} pista="rgba(244,236,226,0.18)" texto={c.muted} etiqueta={t.posicion} tintaEtiqueta={c.accentInk} />
+            {/* Por encima de lo anterior: la etiqueta del arrastre sube sobre el hueco y no queda tapada. */}
+            <View style={{ paddingHorizontal: 24, zIndex: 3, elevation: 3 }}>
+              <ScrubberEnVivo maximo={episode.durationSeconds} onBuscar={library.seek} etiqueta={t.posicion} />
             </View>
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 }}>
               <Pulsable onPress={library.anterior} disabled={!cola.hayAnterior} label={t.anteriorEp} haptica escala={0.88} style={{ width: 48, height: 56, alignItems: "center", justifyContent: "center", opacity: cola.hayAnterior ? 1 : 0.3 }}>
@@ -243,13 +267,66 @@ export default function NowPlaying() {
         )}
         </View>
         {verLectura ? null : (
-        <ScrollView style={{ flexGrow: 0, maxHeight: 190 }}>
+        <ScrollView style={{ flexGrow: 0, maxHeight: 190 }} nestedScrollEnabled showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           <LibrosDelEpisodio episodioId={episode.id} />
         </ScrollView>
         )}
       </View>
     </View>
   );
+}
+
+/** Fondo desenfocado. Solo se rehace al cambiar la obra. */
+const FondoObra = memo(function FondoObra({ src }: { src: string }) {
+  return (
+    <>
+      {src ? <Image source={fuenteDeObra(src)} blurRadius={40} resizeMode="cover" accessibilityElementsHidden style={[StyleSheet.absoluteFill, { opacity: 0.35 }]} /> : null}
+      <LinearGradient colors={["rgba(12,11,9,0.2)", "rgba(12,11,9,0.7)", c.gallery]} locations={[0, 0.55, 0.85]} style={StyleSheet.absoluteFill} pointerEvents="none" />
+    </>
+  );
+});
+
+/** La barra lee el reloj por su cuenta. */
+function ScrubberEnVivo({ maximo, onBuscar, etiqueta }: { maximo: number; onBuscar: (segundos: number) => void; etiqueta: string }) {
+  const tiempo = useTiempo();
+  return <Scrubber valor={tiempo} maximo={maximo} onBuscar={onBuscar} color={c.accent} pista="rgba(244,236,226,0.18)" texto={c.muted} etiqueta={etiqueta} tintaEtiqueta={c.accentInk} />;
+}
+
+/** Subtítulo del momento. Solo se repinta cuando cambia la frase. */
+function SubtituloEnVivo() {
+  const { library } = useTema();
+  const { cues, captions } = library.catalog;
+  const cuando = useDelTiempo((s) => frameAt(cues, captions, s, true).captionText ?? "");
+  if (!cuando) return null;
+  return (
+    <View style={{ marginHorizontal: 20, padding: 14, borderRadius: 18, backgroundColor: "rgba(244,236,226,0.07)" }}>
+      <Text numberOfLines={3} style={{ color: c.ink, fontFamily: fonts.sans, fontSize: 16, lineHeight: 22 }}>{cuando}</Text>
+    </View>
+  );
+}
+
+/** El texto sincronizado sigue el reloj sin repintar el resto de la pantalla. */
+function PanelEnVivo(props: Omit<Parameters<typeof PanelTextoApp>[0], "tiempo">) {
+  const tiempo = useTiempo();
+  return <PanelTextoApp {...props} tiempo={tiempo} />;
+}
+
+/**
+ * Deslizar hacia abajo la cabecera cierra «Ahora». La pantalla es completa y no hoja (ver _layout.tsx),
+ * así que este gesto sustituye al de la hoja sin competir con la barra ni con el scroll de «Libros».
+ */
+function useDeslizarParaCerrar(alCerrar: () => void) {
+  const vivo = useRef(alCerrar);
+  vivo.current = alCerrar;
+  return useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_e, g) => esDeslizarAbajo(g.dx, g.dy),
+      onPanResponderTerminationRequest: () => true,
+      onPanResponderRelease: (_e, g) => {
+        if (cierraAlSoltar(g.dy, g.vy)) vivo.current();
+      },
+    }),
+  ).current;
 }
 
 /** Pide el texto a la API con el token de la sesión. Con la función apagada en el servidor, queda en "apagado". */

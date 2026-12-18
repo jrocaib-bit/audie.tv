@@ -63,7 +63,7 @@ function Shell() {
         src={cargado.info.src}
         titulo={cargado.info.titulo}
         subtitulo={[cargado.info.libro, cargado.info.capitulos].filter(Boolean).join(" · ")}
-        fraccion={Math.min(1, library.globalTime / Math.max(1, cargado.episodio.durationSeconds))}
+        duracion={cargado.episodio.durationSeconds}
         jugando={library.playing}
         cargando={library.estadoAudio === "cargando"}
         error={library.errorAudio ? textoErrorAudio(library.errorAudio, t) : undefined}
@@ -106,7 +106,10 @@ function Shell() {
         <Stack.Screen name="eliminar-cuenta" options={{ contentStyle: { backgroundColor: "#0C0B09" } }} />
         <Stack.Screen name="cuenta" options={{ presentation: "modal", contentStyle: { backgroundColor: "#0C0B09" }, animation: Platform.OS === "web" ? "none" : "slide_from_bottom" }} />
         <Stack.Screen name="cola" options={{ presentation: "modal", contentStyle: { backgroundColor: "#0C0B09" }, animation: Platform.OS === "web" ? "none" : "slide_from_bottom" }} />
-        <Stack.Screen name="ahora" options={{ presentation: "modal", contentStyle: { backgroundColor: "#0C0B09" }, animation: Platform.OS === "web" ? "none" : "slide_from_bottom" }} />
+        {/* Pantalla completa y no hoja: en iOS el gesto nativo de cerrar la hoja cancela los toques de React Native
+            (RCTSurfaceTouchHandler cede ante reconocedores externos), y robaba el arrastre de la barra y el scroll de Libros.
+            Se cierra con la flecha o deslizando hacia abajo la cabecera. */}
+        <Stack.Screen name="ahora" options={{ presentation: "fullScreenModal", gestureEnabled: false, contentStyle: { backgroundColor: "#0C0B09" }, animation: Platform.OS === "web" ? "none" : "slide_from_bottom" }} />
       </Stack>
       </View>
       {enPestana ? (

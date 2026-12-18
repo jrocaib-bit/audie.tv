@@ -14,6 +14,10 @@ type Props = { valor: number; maximo: number; onBuscar: (segundos: number) => vo
  * Barra de posición arrastrable, con tiempo transcurrido y restante.
  * La posición sale del punto donde empezó el toque más el desplazamiento del gesto (coordenadas de página),
  * así el pulgar sigue al dedo en iOS y Android aunque salga de la barra.
+ *
+ * En iOS ningún ajuste del PanResponder (captura, `onPanResponderTerminationRequest`, `onShouldBlockNativeResponder`)
+ * impide que un reconocedor nativo de fuera de la vista React cancele el toque: RCTSurfaceTouchHandler cede ante él
+ * y manda `touchcancel`. Por eso «Ahora» es pantalla completa y no hoja (ver app/_layout.tsx).
  */
 export function Scrubber({ valor, maximo, onBuscar, color, pista, texto, etiqueta, tintaEtiqueta = "#100E0C" }: Props) {
   const barra = useRef<HostInstance>(null);
@@ -85,9 +89,11 @@ export function Scrubber({ valor, maximo, onBuscar, color, pista, texto, etiquet
   const f = maximo > 0 ? limitar(actual / maximo, 0, 1) : 0;
   const izquierdaEtiqueta = limitar(f * ancho.current - ANCHO_ETIQUETA / 2, 0, Math.max(0, ancho.current - ANCHO_ETIQUETA));
   return (
-    <View>
+    <View style={{ overflow: "visible" }}>
       <View
         ref={barra}
+        // Vista real en Fabric: es la que se mide con measureInWindow y la que recibe el gesto.
+        collapsable={false}
         {...pan.panHandlers}
         accessibilityRole="adjustable"
         accessibilityLabel={etiqueta}
@@ -98,14 +104,14 @@ export function Scrubber({ valor, maximo, onBuscar, color, pista, texto, etiquet
           ancho.current = Math.max(1, e.nativeEvent.layout.width);
           medir();
         }}
-        style={{ height: 44, justifyContent: "center" }}
+        style={{ height: 44, justifyContent: "center", overflow: "visible" }}
       >
         <View pointerEvents="none" style={{ height: 6, borderRadius: 3, backgroundColor: pista }}>
           <View style={{ width: `${f * 100}%`, height: 6, borderRadius: 3, backgroundColor: color }} />
         </View>
         <View pointerEvents="none" style={{ position: "absolute", left: `${f * 100}%`, marginLeft: -9, width: 18, height: 18, borderRadius: 9, backgroundColor: color, transform: [{ scale: arrastre != null ? 1.25 : 1 }] }} />
         {ETIQUETA_ARRASTRE && arrastre != null ? (
-          <View pointerEvents="none" style={{ position: "absolute", bottom: 38, left: izquierdaEtiqueta, width: ANCHO_ETIQUETA, paddingVertical: 3, borderRadius: 8, backgroundColor: color, alignItems: "center" }}>
+          <View pointerEvents="none" style={{ position: "absolute", zIndex: 2, elevation: 4, bottom: 38, left: izquierdaEtiqueta, width: ANCHO_ETIQUETA, paddingVertical: 3, borderRadius: 8, backgroundColor: color, alignItems: "center" }}>
             <Text style={{ color: tintaEtiqueta, fontFamily: fonts.medium, fontSize: 12, fontVariant: ["tabular-nums"] }}>{formatClock(actual)}</Text>
           </View>
         ) : null}
