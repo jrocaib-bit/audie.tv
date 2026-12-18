@@ -17,6 +17,8 @@ import { useTema } from "../ui/tema";
 import { useEpisodioCargado } from "../ui/useHoy";
 import { useCola } from "../ui/useCola";
 import { useAuthEnlace } from "../ui/useAuthEnlace";
+import { srcDeEpisodio, usePrecargaObras } from "../ui/usePrecargaObras";
+import { vecino } from "../cola";
 import { useReproducir } from "../ui/useReproducir";
 
 function Shell() {
@@ -32,6 +34,8 @@ function Shell() {
   const insets = useSafeAreaInsets();
   const conMini = debeMostrarMini({ path, cargado: Boolean(cargado) }) && Boolean(cargado);
   const hueco = huecoInferior({ pestanas: enPestana, mini: conMini, insetInferior: insets.bottom });
+  // La obra del mini y la de los vecinos quedan en caché: al pasar de episodio la imagen ya está.
+  usePrecargaObras([cargado?.info.src, srcDeEpisodio(vecino(cola.ids, cola.pos, -1, cola.grabado)?.id), srcDeEpisodio(vecino(cola.ids, cola.pos, 1, cola.grabado)?.id)]);
   const pestanas: PestanaDef[] = PESTANAS.map((p) => ({ href: p.href, icono: p.icono, etiqueta: t[p.etiqueta] }));
 
   useEffect(() => {
@@ -73,6 +77,8 @@ function Shell() {
         haySiguiente={cola.haySiguiente}
         onSiguiente={library.siguiente}
         etiquetaSiguiente={t.siguiente}
+        hayAnterior={cola.hayAnterior}
+        onAnterior={() => library.anterior({ directo: true })}
         onAbrir={() => router.push("/ahora")}
       />
     ) : null;
