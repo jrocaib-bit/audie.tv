@@ -21,7 +21,7 @@ describe("textos legales definitivos", () => {
   it("deja el desistimiento y el precio anual con la redacción aprobada", () => {
     const condiciones = readFileSync(path.join(raiz, "src/app/[lang]/condiciones/page.tsx"), "utf8");
     expect(condiciones).toContain("Al empezar a escuchar durante el periodo de suscripción aceptas que el contenido digital se te preste de inmediato y reconoces que pierdes el derecho de desistimiento (art. 103.m TRLGDCU). Durante los 7 días de prueba puedes cancelar sin coste.");
-    expect(condiciones).toContain("Si te suscribes al plan anual antes del 6 de enero de 2027, pagarás 8 € al año mientras mantengas tu suscripción activa. A partir del 6 de enero de 2027, el plan anual cuesta 12,99 € para nuevas suscripciones.");
+    expect(condiciones).toContain("Si te suscribes al plan anual antes del 17 de mayo de 2027, pagarás 8 € al año mientras mantengas tu suscripción activa. A partir del 17 de mayo de 2027, el plan anual cuesta 12,99 € para nuevas suscripciones.");
     expect(condiciones).not.toMatch(/cancelas y vuelves|si cancelas y vuelves/i);
   });
 });

@@ -34,8 +34,9 @@ describe("landing según la simulación", () => {
     const html = renderToStaticMarkup(SitioMembresia({ lang: "es" }));
     expect(html).toContain("1,99 €/mes");
     expect(html).toContain("8,00 €/año");
-    expect(html).toContain("A partir del 6 de enero de 2027");
+    expect(html).toContain("A partir del 17 de mayo de 2027");
     expect(html).toContain("12,99 € al año");
+    expect(html).not.toMatch(/(5|6) de enero/);
     expect(html).not.toMatch(PROHIBIDO);
     const pie = renderToStaticMarkup(await SitioPie({ lang: "es" }));
     expect(pie).not.toMatch(PROHIBIDO);

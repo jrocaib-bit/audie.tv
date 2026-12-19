@@ -102,9 +102,11 @@ describe("correos de ciclo de vida", () => {
     expect(campana.ctaUrl).toBe("https://audite.tv/app");
     expect(campana.texto).toContain("mantiene 8,00 € al año mientras siga suscrito");
     expect(campana.texto).toContain("12,99 €");
-    expect(campana.texto).not.toMatch(/primer año|8,00 € al año hasta el 5 de enero/i);
+    expect(campana.texto).toContain("8,00 € al año si te suscribes antes del 17 de mayo de 2027.");
+    expect(campana.texto).not.toMatch(/primer año|8,00 € al año hasta el 5 de enero|(5|6) de enero/i);
     const fin = await componer("fin_prueba_sin_cobro", { cuando: new Date("2026-12-01T12:00:00Z") });
-    expect(fin.texto).toContain("mantiene 8,00 € al año mientras siga suscrito");
+    expect(fin.texto).toContain("Quien se suscriba al anual antes del 17 de mayo de 2027 mantiene 8,00 € al año mientras siga suscrito.");
+    expect(fin.texto).not.toMatch(/(5|6) de enero/i);
     expect(fin.texto).toContain("el anual para suscripciones nuevas es 12,99 € al año");
     expect(fin.texto).toContain("El reto Adviento con Isaías es gratis: solo tienes que descargar la app y crear tu cuenta, sin suscripción.");
     expect(fin.texto).not.toMatch(/si cancelas y vuelves/i);

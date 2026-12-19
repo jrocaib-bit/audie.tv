@@ -62,8 +62,8 @@ function PaywallDePago({ lanzamiento, es }: { lanzamiento: boolean; es: boolean 
       </PlanCard>
       <p className="mt-6 text-sm text-[#E7D7C3]">
         {es
-          ? `Precio actual: ${PRECIO.anio}/año o ${PRECIO.mes}/mes. A partir del 6 de enero de 2027, las altas anuales nuevas cuestan ${PRECIO_ANUAL_SIGUIENTE} al año. Quien se suscriba antes mantiene ${PRECIO.anio} al año mientras su suscripción siga activa.`
-          : `Current price: ${PRECIO.anio}/year or ${PRECIO.mes}/month. From 6 January 2027, new yearly subscriptions cost ${PRECIO_ANUAL_SIGUIENTE} a year. If you subscribe before then, you keep ${PRECIO.anio} a year for as long as your subscription stays active.`}
+          ? `Precio actual: ${PRECIO.anio}/año o ${PRECIO.mes}/mes. A partir del 17 de mayo de 2027, las altas anuales nuevas cuestan ${PRECIO_ANUAL_SIGUIENTE} al año. Quien se suscriba antes mantiene ${PRECIO.anio} al año mientras su suscripción siga activa.`
+          : `Current price: ${PRECIO.anio}/year or ${PRECIO.mes}/month. From 17 May 2027, new yearly subscriptions cost ${PRECIO_ANUAL_SIGUIENTE} a year. If you subscribe before then, you keep ${PRECIO.anio} a year for as long as your subscription stays active.`}
       </p>
       <p className="mt-2 text-sm text-[#B7AB9C]">
         {es
