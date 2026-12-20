@@ -24,6 +24,34 @@ describe("estantería en la app", () => {
     expect(leerVolumenes({ volumenes: "x" })).toEqual([]);
   });
 
+  it("acepta 1 a 17 y el 19 con salto en el 18, en orden, y descarta 0, 20 y decimales", () => {
+    const conSalto = [19, ...Array.from({ length: 17 }, (_, i) => 17 - i)].map((n) => bruto(n));
+    const lista = leerVolumenes({ volumenes: [...conSalto, bruto(20), bruto(0), bruto(18.5), bruto(-1)] });
+    expect(lista.map((v) => v.volumen)).toEqual([...Array.from({ length: 17 }, (_, i) => i + 1), 19]);
+    expect(urlLomo("http://x.test", 19)).toBe("http://x.test/api/libros/portada/lomo-19.webp");
+    expect(urlCubierta("http://x.test", 19, 960)).toBe("http://x.test/api/libros/portada/cubierta-19-960.webp");
+  });
+
+  it("los volúmenes 12, 15 y 19 salen con episodios limpios y el 19 sin crédito de portada", () => {
+    const ep = (episodio_id: string, etiqueta: string) => ({ episodio_id, etiqueta, titulo: "Episodio inventado" });
+    const lista = leerVolumenes({
+      volumenes: [
+        bruto(19, { libro: "1 Juan, 2 Juan, 3 Juan", credito_obra: "", episodios_destacados: [ep("1jn-01", "1 Juan 1–2"), ep("2jn-01", "2 Juan"), ep("3jn-01", "3 Juan")] }),
+        bruto(15, { episodios_destacados: [ep("jn-01", "Juan 1"), ep("jn-04", "Juan 4 — 5")] }),
+        bruto(12, { episodios_destacados: [ep("jn-01", "Juan 1–2"), ep("jn-03", "Juan 3")] }),
+      ],
+    });
+    expect(lista.map((v) => v.volumen)).toEqual([12, 15, 19]);
+    const [doce, quince, diecinueve] = lista;
+    expect(doce?.episodios_destacados.map((e) => e.episodio_id)).not.toContain("jn-05");
+    expect(quince?.episodios_destacados.map((e) => e.episodio_id)).not.toContain("jn-02");
+    expect(doce?.episodios_destacados.map((e) => e.etiqueta)).toEqual(["Juan 1 a 2", "Juan 3"]);
+    expect(quince?.episodios_destacados.map((e) => e.etiqueta)).toEqual(["Juan 1", "Juan 4 a 5"]);
+    expect(diecinueve?.episodios_destacados.map((e) => e.etiqueta)).toEqual(["1 Juan 1 a 2", "2 Juan", "3 Juan"]);
+    expect(diecinueve?.credito_obra).toBe("");
+    for (const v of lista) expect(JSON.stringify(v), v.id).not.toMatch(/[;—–]/);
+  });
+
   it("el lomo lleva la misma etiqueta accesible que en la web", () => {
     const v = leerVolumenes({ volumenes: [bruto(3, { titulo: "Hacia las cuatro de la tarde", libro: "Juan" })] })[0]!;
     expect(etiquetaLomo(v)).toBe("Volumen 3, Hacia las cuatro de la tarde, Juan. Abrir ficha");

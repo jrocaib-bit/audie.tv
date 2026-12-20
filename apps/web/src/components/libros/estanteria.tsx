@@ -17,7 +17,7 @@ import {
 } from "@audite/domain";
 import { consultarVista, hayProgreso } from "@/lib/libros/acceso-cliente";
 import { destinoAccion } from "@/lib/libros/landing";
-import { TEXTOS_ESTANTERIA, verEpisodios } from "@/lib/libros/textos-estanteria";
+import { deslizaVolumenes, TEXTOS_ESTANTERIA, verEpisodios } from "@/lib/libros/textos-estanteria";
 import { Cubierta } from "./cubierta";
 import "./estanteria.css";
 
@@ -496,7 +496,7 @@ export function Estanteria({ lang, volumenes, mock, libroInicial }: { lang: stri
         </div>
         <div className="est-pista" aria-hidden="true" />
       </div>
-      <p className="est-desliza">{TEXTOS_ESTANTERIA.desliza}</p>
+      <p className="est-desliza">{deslizaVolumenes(volumenes.length)}</p>
       <p className="est-toca" data-toca="">{TEXTOS_ESTANTERIA.toca}</p>
       <p className="est-leyenda" data-leyenda="">{TEXTOS_ESTANTERIA.leyenda}</p>
       {montado && abierto && volumenAbierto

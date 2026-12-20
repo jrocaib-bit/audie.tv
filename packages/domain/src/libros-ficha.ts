@@ -27,7 +27,7 @@ export type VolumenEstanteria = {
 
 /** Número más alto de volumen que la estantería y las portadas admiten. */
 export const VOLUMEN_MINIMO = 1;
-export const VOLUMEN_MAXIMO = 17;
+export const VOLUMEN_MAXIMO = 19;
 
 export function esVolumenCatalogo(valor: number): boolean {
   return Number.isInteger(valor) && valor >= VOLUMEN_MINIMO && valor <= VOLUMEN_MAXIMO;
@@ -102,7 +102,7 @@ export function altCubierta(volumen: Pick<VolumenEstanteria, "volumen" | "titulo
 export const ETIQUETA_VER_LIBRO = "Ver el libro";
 
 export const FRASE_EN_PREPARACION = "Este volumen se está preparando. Aquí podrás leerlo cuando esté listo.";
-export const LEYENDA_ESTANTERIA = "Los volúmenes 1 a 10 tienen adelanto gratis. Los volúmenes 11 a 16 están en preparación.";
+export const LEYENDA_ESTANTERIA = "Los volúmenes disponibles tienen adelanto gratis. El resto sigue en preparación.";
 
 /** Nombre del archivo de imagen del volumen: lomo-03.webp, cubierta-03-480.avif. */
 export function archivoPortada(tipo: "lomo" | "cubierta", volumen: number, formato: "webp" | "avif", ancho?: 480 | 960): string {

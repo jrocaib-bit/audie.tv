@@ -5,8 +5,9 @@ import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { botonesFicha, etiquetaLomo, paletaFicha, ETIQUETAS_FICHA, FRASE_EN_PREPARACION, LEYENDA_ESTANTERIA, type VolumenEstanteria } from "@audite/domain";
-import { TEXTOS_ESTANTERIA, verEpisodios } from "@/lib/libros/textos-estanteria";
+import { deslizaVolumenes, TEXTOS_ESTANTERIA, verEpisodios } from "@/lib/libros/textos-estanteria";
 import { Estanteria } from "./estanteria";
+import { PortadaLanding } from "./portada-landing";
 
 vi.mock("@/lib/auth-web", () => ({ supabaseWeb: () => null }));
 vi.mock("next/link", () => ({
@@ -65,7 +66,17 @@ describe("estantería, render en servidor", () => {
 
   it("lleva la leyenda y la pista de desliz", () => {
     expect(html).toContain(LEYENDA_ESTANTERIA);
-    expect(html).toContain("Desliza para ver los 17 volúmenes");
+    expect(html).toContain("Desliza para ver los 16 volúmenes");
+  });
+
+  it("la pista cuenta los volúmenes presentes, también con salto en el 18", () => {
+    const conSalto = [...volumenes, { ...volumenes[0]!, volumen: 17, id: "libro-17" }, { ...volumenes[0]!, volumen: 19, id: "libro-19" }];
+    const otro = renderToStaticMarkup(<Estanteria {...props} volumenes={conSalto} />);
+    expect(otro).toContain("Desliza para ver los 18 volúmenes");
+    expect(otro).toContain('data-lomo="libro-19"');
+    expect(otro).toContain("/api/libros/portada/lomo-19.webp");
+    expect(deslizaVolumenes(19)).toBe("Desliza para ver los 19 volúmenes");
+    expect(deslizaVolumenes(1)).toBe("Desliza para ver el volumen");
   });
 });
 
@@ -81,6 +92,8 @@ describe("estilo de las cadenas de interfaz", () => {
     ...Object.values(TEXTOS_ESTANTERIA),
     verEpisodios(1),
     verEpisodios(12),
+    deslizaVolumenes(1),
+    deslizaVolumenes(19),
     LEYENDA_ESTANTERIA,
     FRASE_EN_PREPARACION,
     ...Object.values(ETIQUETAS_FICHA),
@@ -284,6 +297,37 @@ describe("estantería, interacción", () => {
     expect(fuentes.map((s) => s.getAttribute("type"))).toEqual(["image/avif", "image/webp"]);
     expect(fuentes[0]?.getAttribute("srcset")).toBe("/api/libros/portada/cubierta-01-480.avif 480w, /api/libros/portada/cubierta-01-960.avif 960w");
     expect(document.querySelectorAll("[data-caja] img")).toHaveLength(2);
+  });
+
+  it("el volumen 19 sin portada ni crédito muestra la cubierta tipográfica limpia", async () => {
+    const diecinueve: VolumenEstanteria = { ...volumenes[0]!, volumen: 19, id: "libro-19", titulo: "Título inventado 19", credito_obra: "" };
+    render(<Estanteria {...props} volumenes={[...volumenes, diecinueve]} />);
+    await act(async () => { fireEvent.click(lomo("libro-19")); });
+    for (const img of [...document.querySelectorAll<HTMLImageElement>("[data-escena] img")]) {
+      await act(async () => { fireEvent.error(img); });
+    }
+    const escena = document.querySelector("[data-escena]")!;
+    expect(escena.querySelector("img")).toBeNull();
+    expect(escena.querySelector("picture")).toBeNull();
+    expect(escena.querySelector(".est-lomo-respaldo")).not.toBeNull();
+    const cubierta = escena.querySelector("[data-cubierta]")!;
+    expect(cubierta.textContent).toContain("Volumen XIX");
+    expect(cubierta.textContent).toContain("Título inventado 19");
+    expect(escena.querySelector(".est-credito")).toBeNull();
+    expect(escena.textContent).not.toContain("Portada:");
+    expect(escena.textContent).not.toMatch(/[;—–]/);
+  });
+
+  it("la landing del volumen 19 muestra la tipográfica mientras la portada no carga y si falla", async () => {
+    render(<PortadaLanding volumen={19} titulo="Título inventado 19" libroBiblico="1 Juan" alt="Cubierta inventada" />);
+    const img = document.querySelector<HTMLImageElement>("img[data-portada]")!;
+    expect(img.getAttribute("src")).toBe("/api/libros/portada/cubierta-19-480.webp");
+    expect(document.querySelector("[data-cubierta]")?.textContent).toContain("Volumen XIX");
+    expect(img.closest("picture")?.className).toContain("invisible");
+    await act(async () => { fireEvent.error(img); });
+    expect(document.querySelector("[data-cubierta]")?.textContent).toContain("1 Juan · Audite");
+    expect(img.closest("picture")?.className).toContain("invisible");
+    expect(document.body.textContent).not.toContain("Portada:");
   });
 
   it("el enlace profundo abre la escena directamente", async () => {

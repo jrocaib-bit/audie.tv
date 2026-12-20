@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { altCubierta, archivoPortada, etiquetaLegible, etiquetaLomo, textoLimpio, contraste, luminancia, paletaFicha } from "./libros-ficha";
+import { altCubierta, archivoPortada, esVolumenCatalogo, etiquetaLegible, etiquetaLomo, LEYENDA_ESTANTERIA, textoLimpio, contraste, luminancia, paletaFicha, VOLUMEN_MAXIMO } from "./libros-ficha";
 
 describe("textos de la estantería", () => {
   it("convierte la raya entre números en «a»", () => {
@@ -22,6 +22,21 @@ describe("textos de la estantería", () => {
     expect(archivoPortada("cubierta", 17, "webp", 480)).toBe("cubierta-17-480.webp");
     expect(archivoPortada("lomo", 17, "webp")).toBe("lomo-17.webp");
     expect(archivoPortada("cubierta", 1, "webp")).toBe("cubierta-01-480.webp");
+    expect(archivoPortada("lomo", 18, "webp")).toBe("lomo-18.webp");
+    expect(archivoPortada("cubierta", 18, "avif", 960)).toBe("cubierta-18-960.avif");
+    expect(archivoPortada("lomo", 19, "avif")).toBe("lomo-19.avif");
+    expect(archivoPortada("cubierta", 19, "webp", 480)).toBe("cubierta-19-480.webp");
+  });
+
+  it("el catálogo admite del volumen 1 al 19 y rechaza el resto", () => {
+    expect(VOLUMEN_MAXIMO).toBe(19);
+    for (const bueno of [1, 12, 15, 17, 18, 19]) expect(esVolumenCatalogo(bueno), String(bueno)).toBe(true);
+    for (const malo of [0, 20, -1, -19, 1.5, 18.5, Number.NaN, Number.POSITIVE_INFINITY]) expect(esVolumenCatalogo(malo), String(malo)).toBe(false);
+  });
+
+  it("la leyenda no fija números de volumen y no lleva rayas ni punto y coma", () => {
+    expect(LEYENDA_ESTANTERIA).not.toMatch(/\d/);
+    expect(LEYENDA_ESTANTERIA).not.toMatch(/[;—–]/);
   });
 });
 
