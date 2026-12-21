@@ -4,11 +4,12 @@ import { PRECIO, PRECIO_ANUAL_SIGUIENTE, pideSuscripcion, textosAlta } from "@au
 import { useEffect, useState } from "react";
 import { medir } from "@/lib/medicion";
 import Link from "next/link";
-import { tiendasVisibles } from "@/lib/tiendas-app";
+import type { TiendasApp } from "@/lib/tiendas-app";
 import { BotonOro } from "@/components/sala/boton-oro";
 import { PlanCard } from "@/components/sala/plan-card";
 
-export function PaywallWeb({ lang, lanzamiento = false, reto = null }: { lang: string; lanzamiento?: boolean; reto?: string | null }) {
+/** `tiendas` llega calculado desde el Server Component padre (`tiendasDelServidor`); sin él, «Avísame». */
+export function PaywallWeb({ lang, lanzamiento = false, reto = null, tiendas = null }: { lang: string; lanzamiento?: boolean; reto?: string | null; tiendas?: TiendasApp | null }) {
   const es = lang !== "en";
   if (!pideSuscripcion(reto)) {
     return (
@@ -17,10 +18,10 @@ export function PaywallWeb({ lang, lanzamiento = false, reto = null }: { lang: s
       </section>
     );
   }
-  return <PaywallDePago lanzamiento={lanzamiento} es={es} />;
+  return <PaywallDePago lanzamiento={lanzamiento} es={es} tiendas={tiendas} />;
 }
 
-function PaywallDePago({ lanzamiento, es }: { lanzamiento: boolean; es: boolean }) {
+function PaywallDePago({ lanzamiento, es, tiendas }: { lanzamiento: boolean; es: boolean; tiendas: TiendasApp | null }) {
   const [plan, setPlan] = useState<"anual" | "mensual">("anual");
   useEffect(() => {
     medir("paywall_view", { origen: "web" });
@@ -37,7 +38,6 @@ function PaywallDePago({ lanzamiento, es }: { lanzamiento: boolean; es: boolean 
     if (href) window.location.assign(href);
   }
 
-  const tiendas = tiendasVisibles();
   const lang = es ? "es" : "en";
   const legal = textosAlta(lang);
 
@@ -55,7 +55,7 @@ function PaywallDePago({ lanzamiento, es }: { lanzamiento: boolean; es: boolean 
           </div>
         ) : (
           <>
-            <BotonOro asChild className="w-full"><Link href="/app#aviso">{es ? "Avísame" : "Notify me"}</Link></BotonOro>
+            <BotonOro asChild className="w-full"><Link href="/app#aviso" onClick={() => medir("cta_clicked", { form_id: "avisame_app", cta_id: "membresia_avisame", ubicacion: "membresia", idioma: lang, plataforma: "web" })}>{es ? "Avísame" : "Notify me"}</Link></BotonOro>
             <p className="t-meta mt-2">{es ? "Te escribimos cuando la app esté en las tiendas." : "We will write to you when the app is in the stores."}</p>
           </>
         )}

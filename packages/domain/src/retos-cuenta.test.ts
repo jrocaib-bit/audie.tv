@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { hrefDePasoAdviento } from "./precio";
-import { accionReto, destinoTrasEntrar, hrefEntrarConNext, hrefEntrarParaReto, hrefEntrarParaSala, rutaInternaSegura, rutaRetoSegura } from "./retos-cuenta";
+import { accionReto, ctaInscripcionReto, destinoTrasEntrar, hrefEntrarConNext, hrefEntrarParaReto, hrefEntrarParaSala, rutaInternaSegura, rutaRetoSegura } from "./retos-cuenta";
 
 const MALAS = ["//evil.com", "https://evil.com", "/es/sala?x=1", "/es/sala#hash", "/es/sala\\evil", "/es/otra-ruta", "/es/../es/sala", "/es/sala/", "", "/" + "a".repeat(130)];
 
@@ -77,5 +77,22 @@ describe("retos con cuenta", () => {
     expect(hrefDePasoAdviento(true, "/ahora?e=is-02", cuenta)).toBe("/ahora?e=is-02");
     const marcar = accionReto(false, "es", "/reto/adviento-isaias");
     expect(marcar.tipo === "entrar" && marcar.href).toBe(cuenta);
+  });
+});
+
+describe("ctaInscripcionReto (ruta pública /{lang}/retos/{id})", () => {
+  const ruta = "/es/retos/adviento-isaias";
+  const destino = "/es/catalogo/is-02";
+  it("sin sesión lleva a entrar con vuelta al reto y no emite", () => {
+    expect(ctaInscripcionReto("sin-sesion", "es", ruta, destino)).toEqual({ href: "/es/entrar?next=%2Fes%2Fretos%2Fadviento-isaias", emitir: false });
+  });
+  it("con sesión y sin inscribir lleva al episodio y emite challenge_started", () => {
+    expect(ctaInscripcionReto("pendiente", "es", ruta, destino)).toEqual({ href: destino, emitir: true });
+  });
+  it("ya inscrito lleva al episodio sin volver a emitir", () => {
+    expect(ctaInscripcionReto("inscrito", "es", ruta, destino)).toEqual({ href: destino, emitir: false });
+  });
+  it("mientras carga (y en el HTML de servidor) es el enlace al episodio y no emite", () => {
+    expect(ctaInscripcionReto("cargando", "es", ruta, destino)).toEqual({ href: destino, emitir: false });
   });
 });

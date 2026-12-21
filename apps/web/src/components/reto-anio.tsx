@@ -3,6 +3,7 @@ import { esPortadaProvisional, obraDeEpisodio, obraWebp } from "@audite/content/
 import { BucleCuadro } from "@/components/bucle-cuadro";
 import { Placa } from "@/components/placa";
 import { BotonOro } from "@/components/sala/boton-oro";
+import { EmpezarReto } from "@/components/empezar-reto";
 import { Lienzo } from "@/components/sala/lienzo";
 import { HuecoAdvientoO1 } from "@/components/hueco-adviento-o1";
 import { bucleDeEpisodio, bucleDeReto } from "@/lib/bucles";
@@ -203,7 +204,7 @@ export function VistaRetoAnio({ lang, reto, rangos, hoy = hoyMadrid() }: { lang:
             <div className="h-full rounded-full bg-[#C9A96E]" style={{ width: `${total ? Math.round((hechos / total) * 100) : 0}%` }} />
           </div>
         </div>
-        <BotonOro asChild className="mt-6 w-full md:w-auto"><Link href={destino}>{etiquetaCta}</Link></BotonOro>
+        <EmpezarReto lang={lang} retoId={reto.id} destino={destino} etiqueta={etiquetaCta} className="mt-6 w-full md:w-auto" />
         <p className="mt-8 text-[#E7D7C3]">{reto.explica[ui]}</p>
         {!reto.fijo ? <p className="mt-2 text-sm text-[#B7AB9C]">{ui === "en" ? "It can be walked in any stretch of Ordinary Time." : "Se puede recorrer en cualquier tramo de Tiempo ordinario."}</p> : null}
         {reto.id === "adviento-isaias" ? <HuecoAdvientoO1 lang={ui} /> : null}

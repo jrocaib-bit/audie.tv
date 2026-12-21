@@ -5,6 +5,7 @@ import { obraDeEpisodio, obraWebp } from "@audite/content/obras";
 import { PaywallWeb } from "@/components/paywall-web";
 import { Placa } from "@/components/placa";
 import { Lienzo } from "@/components/sala/lienzo";
+import { tiendasDelServidor } from "@/lib/tiendas-app";
 import { esIdiomaPublico } from "@/sitio/i18n";
 
 export const metadata: Metadata = { title: "Audite Premium" };
@@ -23,7 +24,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           </Lienzo>
         </div>
       ) : null}
-      <PaywallWeb lang={lang} lanzamiento={precioLanzamientoActivo()} reto={reto ?? null} />
+      <PaywallWeb lang={lang} lanzamiento={precioLanzamientoActivo()} reto={reto ?? null} tiendas={tiendasDelServidor()} />
     </main>
   );
 }

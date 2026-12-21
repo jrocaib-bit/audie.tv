@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { PaginaApp } from "@/app/app/pagina";
 import { marcaFormulario } from "@/lib/formularios/acciones";
 import { canonicalPropio, origenSitio } from "@/lib/sitio-publico";
+import { tiendasDelServidor } from "@/lib/tiendas-app";
 import { esIdiomaPublico } from "@/sitio/i18n";
 
 export async function generateMetadata({ params }: { params: Promise<{ lang: string }> }): Promise<Metadata> {
@@ -20,5 +21,5 @@ export async function generateMetadata({ params }: { params: Promise<{ lang: str
 export default async function Page({ params }: { params: Promise<{ lang: string }> }) {
   const { lang } = await params;
   if (!esIdiomaPublico(lang)) notFound();
-  return <PaginaApp marca={await marcaFormulario()} idioma={lang} />;
+  return <PaginaApp marca={await marcaFormulario()} idioma={lang} tiendas={tiendasDelServidor()} />;
 }

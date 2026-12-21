@@ -55,3 +55,16 @@ export function destinoTrasEntrar(next: unknown, porDefecto = "/escuchar"): stri
 export function accionReto(conSesion: boolean, lang: string, rutaReto: string): AccionReto {
   return conSesion ? { tipo: "guardar" } : { tipo: "entrar", href: hrefEntrarParaReto(lang, rutaReto) };
 }
+
+/** `cargando`: aún no se sabe si hay sesión (y es también el estado del HTML de servidor). */
+export type EstadoInscripcionReto = "cargando" | "sin-sesion" | "pendiente" | "inscrito";
+
+/**
+ * CTA «Empezar» de la ruta pública del reto. Con sesión lleva al episodio y solo la primera vez
+ * (`pendiente`) pide emitir `challenge_started`; sin sesión lleva a entrar y no emite nada.
+ * Mientras carga se mantiene el enlace al episodio para que servidor y cliente pinten lo mismo.
+ */
+export function ctaInscripcionReto(estado: EstadoInscripcionReto, lang: string, rutaReto: string, destino: string): { href: string; emitir: boolean } {
+  if (estado === "sin-sesion") return { href: hrefEntrarParaReto(lang, rutaReto), emitir: false };
+  return { href: destino, emitir: estado === "pendiente" };
+}

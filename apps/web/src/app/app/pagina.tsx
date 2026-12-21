@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { FormularioLanzamiento } from "@/components/formularios";
 import { BotonOro } from "@/components/sala/boton-oro";
-import { tiendasVisibles } from "@/lib/tiendas-app";
+import type { TiendasApp } from "@/lib/tiendas-app";
 
-export function PaginaApp({ marca, idioma }: { marca: string; idioma: string }) {
-  const tiendas = tiendasVisibles();
+/** `tiendas` llega calculado desde el servidor (`tiendasDelServidor`); aquí no se lee el entorno. */
+export function PaginaApp({ marca, idioma, tiendas = null }: { marca: string; idioma: string; tiendas?: TiendasApp | null }) {
   const en = idioma === "en";
   return (
     <main id="aviso" className="mx-auto flex w-full max-w-lg flex-col gap-4 bg-[#100E0C] px-6 py-10 text-[#F4ECE2]">

@@ -174,7 +174,7 @@ export {
 export { pruebaSocial } from "./prueba-social";
 export { lineaIdiomas } from "./idiomas-linea";
 export { textosAlta, type TextosAlta } from "./alta-ui";
-export { accionReto, destinoTrasEntrar, hrefEntrarConNext, hrefEntrarParaReto, hrefEntrarParaLibros, hrefEntrarParaSala, rutaInternaSegura, rutaRetoSegura, rutaVueltaSegura, type AccionReto } from "./retos-cuenta";
+export { accionReto, ctaInscripcionReto, destinoTrasEntrar, hrefEntrarConNext, hrefEntrarParaReto, hrefEntrarParaLibros, hrefEntrarParaSala, rutaInternaSegura, rutaRetoSegura, rutaVueltaSegura, type AccionReto, type EstadoInscripcionReto } from "./retos-cuenta";
 export {
   AUTH_URLS,
   PROVEEDORES_ALTA,
