@@ -11,9 +11,11 @@ import {
   type ModoTexto,
   type VersiculoLectura,
 } from "@audite/domain";
-import { Stack, useRouter } from "expo-router";
+import { Stack, useRouter, type Href } from "expo-router";
+import { useState } from "react";
 import { Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { LETRA } from "../libros/estilos";
+import { tx } from "../textos";
 import { fonts } from "../theme";
 import { Icono, type NombreIcono } from "../ui/Icono";
 import { useTema } from "../ui/tema";
@@ -25,9 +27,38 @@ export type Idioma = "es" | "en";
 /** Ancho cómodo de la columna en tabletas y en web. */
 export const COLUMNA: ViewStyle = { width: "100%", maxWidth: 680, alignSelf: "center", paddingHorizontal: 22 };
 
-/** La barra de navegación sigue el modo de lectura. */
-export function CabeceraLectura({ p }: { p: PaletaTexto }) {
-  return <Stack.Screen options={{ headerStyle: { backgroundColor: p.fondo }, headerTintColor: p.tinta, contentStyle: { backgroundColor: p.fondo } }} />;
+export function FlechaAtras({ color }: { color: string }) {
+  return (
+    <View style={{ transform: [{ rotate: "180deg" }] }}>
+      <Icono nombre="chevron" size={18} color={color} />
+    </View>
+  );
+}
+
+/**
+ * Adónde lleva «Atrás» si la pantalla se abrió directamente y no hay nada detrás. Null si hay pantalla anterior.
+ * Va en la pantalla y se decide al montarla: más tarde, otra pantalla encima haría creer que ya hay adónde volver.
+ */
+export function useVolver(inicio: Href): Href | null {
+  const router = useRouter();
+  const [directa] = useState(() => !router.canGoBack());
+  return directa ? inicio : null;
+}
+
+/** La barra de navegación sigue el modo de lectura. Sin pantalla anterior pone su propio botón de volver. */
+export function CabeceraLectura({ p, volver }: { p: PaletaTexto; volver: Href | null }) {
+  const { lang } = useTema();
+  const router = useRouter();
+  return (
+    <Stack.Screen
+      options={{
+        headerStyle: { backgroundColor: p.fondo },
+        headerTintColor: p.tinta,
+        contentStyle: { backgroundColor: p.fondo },
+        ...(volver ? { headerLeft: () => <BotonLectura p={p} sinBorde label={tx(lang).atras} onPress={() => router.replace(volver)}><FlechaAtras color={p.tinta} /></BotonLectura> } : {}),
+      }}
+    />
+  );
 }
 
 type PropsBoton = { p: PaletaTexto; texto?: string; icono?: NombreIcono; label?: string; onPress: () => void; activo?: boolean; expandido?: boolean; disabled?: boolean; sinBorde?: boolean; style?: StyleProp<ViewStyle>; children?: React.ReactNode };
@@ -57,14 +88,14 @@ export function BotonLectura({ p, texto, icono, label, onPress, activo, expandid
 export function ControlesTexto({ p, lang, tamano, modo, onTamano, onModo }: { p: PaletaTexto; lang: Idioma; tamano: number; modo: ModoTexto; onTamano: (delta: -1 | 1) => void; onModo: () => void }) {
   const tx = textosPanel(lang);
   return (
-    <View style={{ flexDirection: "row", gap: 4 }}>
-      <BotonLectura p={p} label={tx.menos} disabled={tamano === 0} onPress={() => onTamano(-1)}>
+    <View style={{ flexDirection: "row" }}>
+      <BotonLectura p={p} sinBorde label={tx.menos} disabled={tamano === 0} onPress={() => onTamano(-1)}>
         <Text maxFontSizeMultiplier={1.3} style={{ color: p.tinta, fontFamily: fonts.medium, fontSize: 14 }}>A</Text>
       </BotonLectura>
-      <BotonLectura p={p} label={tx.mas} disabled={tamano === TAMANOS_TEXTO.length - 1} onPress={() => onTamano(1)}>
+      <BotonLectura p={p} sinBorde label={tx.mas} disabled={tamano === TAMANOS_TEXTO.length - 1} onPress={() => onTamano(1)}>
         <Text maxFontSizeMultiplier={1.3} style={{ color: p.tinta, fontFamily: fonts.medium, fontSize: 20 }}>A</Text>
       </BotonLectura>
-      <BotonLectura p={p} icono={modo === "noche" ? "hoy" : "luna"} label={modo === "noche" ? tx.modoDia : tx.modoNoche} onPress={onModo} />
+      <BotonLectura p={p} sinBorde icono={modo === "noche" ? "hoy" : "luna"} label={modo === "noche" ? tx.modoDia : tx.modoNoche} onPress={onModo} />
     </View>
   );
 }
@@ -103,6 +134,11 @@ export function Versiculos({ p, lang, versiculos, audio, tamano }: { p: PaletaTe
       })}
     </View>
   );
+}
+
+/** De dónde sale el texto. Va al final, después de lo leído. */
+export function AvisoFuente({ p, children }: { p: PaletaTexto; children: string }) {
+  return <Text testID="aviso-fuente" style={{ color: p.suave, fontFamily: fonts.sans, fontSize: 14, lineHeight: 20, marginTop: 32 }}>{children}</Text>;
 }
 
 /** Aviso discreto de que se está leyendo la copia del dispositivo. */

@@ -2,8 +2,7 @@ import { dentroDeRango, diasCortos, fechaLarga, nombreDeMes, semanasDelMes, suma
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { fonts } from "../theme";
-import { Icono } from "../ui/Icono";
-import { BotonLectura, type Idioma, type PaletaTexto } from "./piezas";
+import { BotonLectura, FlechaAtras, type Idioma, type PaletaTexto } from "./piezas";
 
 /** Primera letra en mayúscula para una fecha que abre línea. */
 export const abrirLinea = (texto: string) => texto.charAt(0).toUpperCase() + texto.slice(1);
@@ -47,14 +46,6 @@ export function Calendario({ p, lang, fecha, hoy, rango, onElegir }: { p: Paleta
           {semana.map((dia, j) => (dia ? <CeldaDia key={dia} p={p} lang={lang} dia={dia} hoy={hoy} fecha={fecha} rango={rango} onElegir={onElegir} /> : <View key={`hueco-${j}`} style={{ flex: 1 }} />))}
         </View>
       ))}
-    </View>
-  );
-}
-
-export function FlechaAtras({ color }: { color: string }) {
-  return (
-    <View style={{ transform: [{ rotate: "180deg" }] }}>
-      <Icono nombre="chevron" size={18} color={color} />
     </View>
   );
 }

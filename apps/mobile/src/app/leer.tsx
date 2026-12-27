@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Modal, Pressable, ScrollView, Text, View, type ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { indiceBiblia } from "../biblia";
-import { Aviso, AvisoCopia, AvisoCuenta, BotonLectura, COLUMNA, CabeceraLectura, ControlesTexto, Escuchar, Versiculos, type Idioma, type PaletaTexto } from "../lecturas/piezas";
+import { Aviso, AvisoCopia, AvisoCuenta, AvisoFuente, BotonLectura, COLUMNA, CabeceraLectura, ControlesTexto, Escuchar, FlechaAtras, Versiculos, useVolver, type Idioma, type PaletaTexto } from "../lecturas/piezas";
 import { useCapitulo, usePreferenciasTexto } from "../lecturas/useLecturas";
 import { fonts } from "../theme";
 import { Icono } from "../ui/Icono";
@@ -14,6 +14,7 @@ import { useTema } from "../ui/tema";
 export default function Leer() {
   const { lang } = useTema();
   const router = useRouter();
+  const volver = useVolver("/biblia");
   const tx = textosLectura(lang);
   const parametros = useLocalSearchParams<{ libro?: string; capitulo?: string }>();
   const { libro, capitulo } = capituloPedido(indiceBiblia, parametros.libro, parametros.capitulo);
@@ -39,21 +40,29 @@ export default function Leer() {
   const paso = (vecino: CapituloVecino | null, etiqueta: string, texto: (nombre: string) => string) =>
     vecino ? <BotonLectura p={p} texto={texto(vecino.nombre)} label={`${etiqueta}: ${vecino.nombre}`} onPress={() => ir(vecino.libro, vecino.capitulo)} style={{ flexShrink: 1, minHeight: 48, borderRadius: 24 }} /> : <View />;
 
+  /** El mismo paso, junto al título. Sin vecino queda el hueco, para que la otra flecha no se mueva. */
+  const pasoCorto = (vecino: CapituloVecino | null, etiqueta: string, flecha: React.ReactNode) =>
+    vecino ? <BotonLectura p={p} label={`${etiqueta}: ${vecino.nombre}`} onPress={() => ir(vecino.libro, vecino.capitulo)}>{flecha}</BotonLectura> : <View style={{ width: 44 }} />;
+
   return (
     <ScrollView ref={pagina} style={{ backgroundColor: p.fondo }} contentContainerStyle={[COLUMNA, { paddingTop: 8, paddingBottom: 72 }]}>
-      <CabeceraLectura p={p} />
+      <CabeceraLectura p={p} volver={volver} />
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
         <BotonLectura p={p} label={`${tx.elegirCapitulo}. ${nombre}`} texto={tx.elegirCapitulo} icono="libro" onPress={() => setSelector(true)} />
         <ControlesTexto p={p} lang={lang} tamano={tamano} modo={modo} onTamano={cambiarTamano} onModo={alternarModo} />
       </View>
-      <Text accessibilityRole="header" style={{ color: p.tinta, fontFamily: fonts.serif, fontSize: 42, lineHeight: 48, marginTop: 28 }}>{nombre}</Text>
+      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 6, marginTop: 20 }}>
+        <Text accessibilityRole="header" style={{ flex: 1, color: p.tinta, fontFamily: fonts.serif, fontSize: 32, lineHeight: 40 }}>{nombre}</Text>
+        {pasoCorto(anterior, tx.capituloAnterior, <FlechaAtras color={p.tinta} />)}
+        {pasoCorto(siguiente, tx.capituloSiguiente, <Icono nombre="chevron" size={18} color={p.tinta} />)}
+      </View>
       {ficha?.unido ? <Text style={{ color: p.suave, fontFamily: fonts.sans, fontSize: 16, lineHeight: 23, marginTop: 8 }}>{ficha.unido.nota[lang]}</Text> : null}
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 16 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
         <Escuchar p={p} lang={lang} episodios={ficha ? destinosDeCapitulo(ficha).map((destino) => destino.id) : []} nombre={nombreDeCapitulo(libro, capitulo, lang)} />
       </View>
       <AvisoCopia p={p} lang={lang} aviso={estado?.tipo === "listo" ? resultado!.aviso : null} />
 
-      <View style={{ marginTop: 26, minHeight: 200 }}>
+      <View style={{ marginTop: 18, minHeight: 200 }}>
         {!estado ? <Text accessibilityLiveRegion="polite" style={{ color: p.suave, fontFamily: fonts.sans, fontSize: 17 }}>{tx.cargandoCapitulo}</Text> : null}
         {estado?.tipo === "error" ? <Aviso p={p} texto={resultado?.aviso === "sin-red" ? tx.errorSinRed : tx.errorCapitulo} accion={tx.reintentar} onAccion={reintentar} /> : null}
         {estado?.tipo === "apagado" ? <Aviso p={p} texto={tx.noDisponible} /> : null}
@@ -62,9 +71,9 @@ export default function Leer() {
         {estado?.tipo === "listo" ? (
           <>
             <Versiculos p={p} lang={lang} versiculos={estado.capitulo.versiculos} audio={estado.capitulo.audio} tamano={tamano} />
-            <Text testID="aviso-fuente" style={{ color: p.suave, fontFamily: fonts.sans, fontSize: 14, lineHeight: 20, marginTop: 32 }}>
+            <AvisoFuente p={p}>
               {estado.capitulo.muestra ? textosPanel(lang).muestra : estado.capitulo.fuente === FUENTE_TORRES_AMAT ? textosPanel(lang).avisoTorresAmat : estado.capitulo.credito}
-            </Text>
+            </AvisoFuente>
           </>
         ) : null}
       </View>

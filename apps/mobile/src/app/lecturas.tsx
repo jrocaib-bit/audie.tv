@@ -3,7 +3,7 @@ import {
   acotarFecha,
   bloqueoDeMisa,
   dentroDeRango,
-  diasCortos,
+  diaCorto,
   elegirOpcion,
   fechaLarga,
   fechaPedida,
@@ -15,29 +15,30 @@ import {
   nombreDeOpcion,
   nombreDeRango,
   rotulosDelIndice,
-  semanaDe,
   sumarDias,
   textosLectura,
   textosPanel,
+  tiraDeDias,
   type Eleccion,
   type LecturaServida,
   type LecturasDelDia,
 } from "@audite/domain";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { ScrollView, Text, View, type ScrollViewInstance } from "react-native";
-import { Calendario, CeldaDia, FlechaAtras, abrirLinea } from "../lecturas/calendario";
-import { Aviso, AvisoCopia, AvisoCuenta, BotonLectura, COLUMNA, CabeceraLectura, ControlesTexto, Escuchar, PuntoColor, Rotulo, Versiculos, type Idioma, type PaletaTexto } from "../lecturas/piezas";
+import { Pressable, ScrollView, Text, View, type ScrollViewInstance } from "react-native";
+import { Calendario, CeldaDia, abrirLinea } from "../lecturas/calendario";
+import { Aviso, AvisoCopia, AvisoCuenta, AvisoFuente, BotonLectura, COLUMNA, CabeceraLectura, ControlesTexto, Escuchar, FlechaAtras, PuntoColor, Rotulo, Versiculos, useVolver, type Idioma, type PaletaTexto } from "../lecturas/piezas";
 import { useDia, useHoyMadrid, usePreferenciasTexto, useRangoLecturas } from "../lecturas/useLecturas";
 import { fonts } from "../theme";
 import { useMovimientoReducido, useTema } from "../ui/tema";
 
-const ALTO_INDICE = 64;
+const ALTO_INDICE = 60;
 
 /** Lecturas de la misa de un día: `/lecturas?fecha=AAAA-MM-DD`. */
 export default function LecturasDelDiaPantalla() {
   const { lang } = useTema();
   const router = useRouter();
+  const volver = useVolver("/");
   const tx = textosLectura(lang);
   const hoy = useHoyMadrid();
   const parametros = useLocalSearchParams<{ fecha?: string }>();
@@ -47,8 +48,7 @@ export default function LecturasDelDiaPantalla() {
   const rango = useRangoLecturas();
   const { resultado, reintentar } = useDia(fecha, lang);
   const [calendario, setCalendario] = useState(false);
-  const semana = semanaDe(fecha);
-  const cortos = diasCortos(lang);
+  const tira = tiraDeDias(fecha, rango);
   const estado = resultado?.estado;
 
   const irADia = (dia: string) => {
@@ -59,36 +59,35 @@ export default function LecturasDelDiaPantalla() {
   const fuera = (dia: string) => (rango ? !dentroDeRango(dia, rango) : false);
 
   const cabecera = (
-    <View style={{ paddingTop: 8 }}>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-        <Rotulo p={p}>{tx.lecturasDelDia}</Rotulo>
+    <View>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", marginHorizontal: -10 }}>
+        <View style={{ flexDirection: "row" }}>
+          <BotonLectura p={p} sinBorde label={tx.semanaAnterior} disabled={fuera(sumarDias(tira[0]!, -1))} onPress={() => irASemana(-7)}><FlechaAtras color={p.tinta} /></BotonLectura>
+          <BotonLectura p={p} sinBorde icono="chevron" label={tx.semanaSiguiente} disabled={fuera(sumarDias(tira[6]!, 1))} onPress={() => irASemana(7)} />
+          <BotonLectura p={p} sinBorde icono="calendario" label={calendario ? tx.cerrarCalendario : tx.calendario} expandido={calendario} onPress={() => setCalendario((abierto) => !abierto)} style={calendario ? { backgroundColor: p.actual } : null} />
+          {fecha !== hoy && !fuera(hoy) ? <BotonLectura p={p} sinBorde texto={tx.hoy} label={tx.volverHoy} onPress={() => irADia(hoy)} style={{ paddingHorizontal: 8 }} /> : null}
+        </View>
         <ControlesTexto p={p} lang={lang} tamano={tamano} modo={modo} onTamano={cambiarTamano} onModo={alternarModo} />
       </View>
-      <View style={{ flexDirection: "row", gap: 2, marginTop: 14 }}>
-        {semana.map((dia, i) => <CeldaDia key={dia} p={p} lang={lang} dia={dia} hoy={hoy} fecha={fecha} rango={rango} corto={cortos[i]} alto={64} onElegir={irADia} />)}
-      </View>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
-        <BotonLectura p={p} label={tx.semanaAnterior} disabled={fuera(sumarDias(semana[0]!, -1))} onPress={() => irASemana(-7)}><FlechaAtras color={p.tinta} /></BotonLectura>
-        <BotonLectura p={p} icono="chevron" label={tx.semanaSiguiente} disabled={fuera(sumarDias(semana[6]!, 1))} onPress={() => irASemana(7)} />
-        <BotonLectura p={p} texto={calendario ? tx.cerrarCalendario : tx.calendario} expandido={calendario} onPress={() => setCalendario((abierto) => !abierto)} />
-        {fecha !== hoy && !fuera(hoy) ? <BotonLectura p={p} texto={tx.hoy} label={tx.volverHoy} onPress={() => irADia(hoy)} /> : null}
+      <View accessibilityLabel={tx.dias} style={{ flexDirection: "row", gap: 2, marginTop: 4 }}>
+        {tira.map((dia) => <CeldaDia key={dia} p={p} lang={lang} dia={dia} hoy={hoy} fecha={fecha} rango={rango} corto={diaCorto(dia, lang)} alto={54} onElegir={irADia} />)}
       </View>
       {calendario ? <Calendario key={fecha} p={p} lang={lang} fecha={fecha} hoy={hoy} rango={rango} onElegir={irADia} /> : null}
-      <Text style={{ color: p.suave, fontFamily: fonts.sans, fontSize: 16, marginTop: 24 }}>{abrirLinea(fechaLarga(fecha, lang))}</Text>
+      <Text style={{ color: p.suave, fontFamily: fonts.sans, fontSize: 15, lineHeight: 21, marginTop: 12 }}>{abrirLinea(fechaLarga(fecha, lang))}</Text>
     </View>
   );
 
   if (estado?.tipo === "listo") {
     return (
       <>
-        <CabeceraLectura p={p} />
+        <CabeceraLectura p={p} volver={volver} />
         <Dia key={estado.dia.fecha} p={p} lang={lang} dia={estado.dia} tamano={tamano} cabecera={cabecera} aviso={<AvisoCopia p={p} lang={lang} aviso={resultado!.aviso} />} onReintentar={reintentar} />
       </>
     );
   }
   return (
     <ScrollView style={{ backgroundColor: p.fondo }} contentContainerStyle={[COLUMNA, { paddingBottom: 60 }]}>
-      <CabeceraLectura p={p} />
+      <CabeceraLectura p={p} volver={volver} />
       {cabecera}
       {!estado ? <Text accessibilityLiveRegion="polite" style={{ color: p.suave, fontFamily: fonts.sans, fontSize: 17, paddingVertical: 32 }}>{tx.cargando}</Text> : null}
       {estado?.tipo === "error" ? <Aviso p={p} texto={resultado?.aviso === "sin-red" ? tx.errorSinRed : tx.error} accion={tx.reintentar} onAccion={reintentar} /> : null}
@@ -124,7 +123,7 @@ function Dia({ p, lang, dia, tamano, cabecera, aviso, onReintentar }: { p: Palet
   const hayTexto = lecturas.some((lectura) => lectura.opciones.some((opcion) => opcion.versiculos));
   const rango = nombreDeRango(dia.celebracion.rango, lang);
   const color = misa?.color ?? dia.color;
-  const suave = { color: p.suave, fontFamily: fonts.sans, fontSize: 16, lineHeight: 23 } as const;
+  const suave = { color: p.suave, fontFamily: fonts.sans, fontSize: 15, lineHeight: 21 } as const;
 
   const irA = (i: number) => {
     setVisible(i);
@@ -148,28 +147,28 @@ function Dia({ p, lang, dia, tamano, cabecera, aviso, onReintentar }: { p: Palet
         setVisible(i);
       }}
     >
-      <View style={COLUMNA}>
+      {/* El aire de encima del índice va aquí. Como margen suyo, dejaría ver el texto por encima al quedarse fijo. */}
+      <View style={[COLUMNA, { paddingBottom: 6 }]}>
         {cabecera}
-        <Text accessibilityRole="header" style={{ color: p.tinta, fontFamily: fonts.serif, fontSize: 32, lineHeight: 37, marginTop: 2 }}>{dia.celebracion.nombre}</Text>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10, marginTop: 10 }}>
+        <Text accessibilityRole="header" style={{ color: p.tinta, fontFamily: fonts.serif, fontSize: 25, lineHeight: 30 }}>{dia.celebracion.nombre}</Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10, marginTop: 4 }}>
           {rango ? <Text style={suave}>{rango}</Text> : null}
           <PuntoColor color={color} borde={p.suave} />
           <Text style={suave}>{nombreDeColor(color, lang)}</Text>
         </View>
-        {dia.otrasCelebraciones.length > 0 ? <Text style={[suave, { marginTop: 6 }]}>{tx.tambien}: {dia.otrasCelebraciones.map((otra) => otra.nombre).join(". ")}</Text> : null}
-        {dia.notas.map((nota) => <Text key={nota} style={[suave, { marginTop: 6 }]}>{nota}</Text>)}
+        {dia.otrasCelebraciones.length > 0 ? <Text style={[suave, { marginTop: 4 }]}>{tx.tambien}: {dia.otrasCelebraciones.map((otra) => otra.nombre).join(". ")}</Text> : null}
+        {dia.notas.map((nota) => <Text key={nota} style={[suave, { marginTop: 4 }]}>{nota}</Text>)}
         {aviso}
         {dia.misas.length > 1 ? (
-          <View accessibilityLabel={tx.misas} style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 20 }}>
-            {dia.misas.map((item) => <BotonLectura key={item.id} p={p} texto={item.nombre} activo={item.id === misa?.id} onPress={() => { posiciones.current.clear(); setMisaId(item.id); setEleccion({}); setVisible(0); }} />)}
+          <View accessibilityLabel={tx.misas} style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 20, marginTop: 4 }}>
+            {dia.misas.map((item) => <Opcion key={item.id} p={p} texto={item.nombre} elegida={item.id === misa?.id} onPress={() => { posiciones.current.clear(); setMisaId(item.id); setEleccion({}); setVisible(0); }} />)}
           </View>
         ) : null}
         {bloqueo ? <AvisoCuenta p={p} lang={lang} motivo={bloqueo} onReintentar={onReintentar} /> : null}
-        {hayTexto && dia.credito ? <Text testID="aviso-fuente" style={{ color: p.suave, fontFamily: fonts.sans, fontSize: 14, lineHeight: 20, marginTop: 20 }}>{textosPanel(lang).avisoTorresAmat}</Text> : null}
-        {vacia ? <Text style={{ color: p.tinta, fontFamily: fonts.sans, fontSize: 17, lineHeight: 25, marginTop: 28 }}>{vacia}</Text> : null}
+        {vacia ? <Text style={{ color: p.tinta, fontFamily: fonts.sans, fontSize: 17, lineHeight: 25, marginTop: 20 }}>{vacia}</Text> : null}
       </View>
       {lecturas.length > 0 ? (
-        <View style={{ height: ALTO_INDICE, marginTop: 14, backgroundColor: p.fondo, borderBottomWidth: 1, borderColor: p.borde }}>
+        <View style={{ height: ALTO_INDICE, backgroundColor: p.fondo, borderBottomWidth: 1, borderColor: p.borde }}>
           <ScrollView ref={indice} horizontal showsHorizontalScrollIndicator={false} accessibilityLabel={tx.indice} contentContainerStyle={{ gap: 8, paddingHorizontal: 22, alignItems: "center", height: ALTO_INDICE - 1 }}>
             {rotulos.map((rotulo, i) => (
               <View key={`${rotulo}-${i}`} onLayout={(evento) => pastillas.current.set(i, evento.nativeEvent.layout.x)}>
@@ -189,28 +188,42 @@ function Dia({ p, lang, dia, tamano, cabecera, aviso, onReintentar }: { p: Palet
           </View>
         ))}
       </View>
+      {hayTexto && dia.credito ? <View style={COLUMNA}><AvisoFuente p={p}>{textosPanel(lang).avisoTorresAmat}</AvisoFuente></View> : null}
     </ScrollView>
+  );
+}
+
+/** Misa u opción de lectura. La elegida va en negrita y las otras se leen como un enlace. */
+function Opcion({ p, texto, label, elegida, onPress }: { p: PaletaTexto; texto: string; label?: string; elegida: boolean; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: elegida }} onPress={onPress} style={{ minHeight: 44, maxWidth: "100%", justifyContent: "center" }}>
+      <Text style={{ color: elegida ? p.tinta : p.suave, fontFamily: elegida ? fonts.medium : fonts.sans, fontWeight: elegida ? "600" : "400", fontSize: 14, lineHeight: 19, textDecorationLine: elegida ? "none" : "underline", textDecorationColor: p.numero }}>{texto}</Text>
+    </Pressable>
   );
 }
 
 function Lectura({ p, lang, lectura, elegida, tamano, onElegir, children }: { p: PaletaTexto; lang: Idioma; lectura: LecturaServida; elegida: number; tamano: number; onElegir: (opcion: number) => void; children: React.ReactNode }) {
   const tx = textosLectura(lang);
   const opcion = lectura.opciones[elegida] ?? lectura.opciones[0];
-  const nota = { color: p.suave, fontFamily: fonts.sans, fontSize: 15, lineHeight: 22, marginTop: 10 } as const;
+  const nota = { color: p.suave, fontFamily: fonts.sans, fontSize: 14, lineHeight: 20, marginTop: 4 } as const;
   return (
-    <View style={{ paddingTop: 34 }}>
+    <View style={{ paddingTop: 18, paddingBottom: 16 }}>
       <Rotulo p={p}>{nombreDeLectura(lectura.tipo, lang)}</Rotulo>
-      {opcion ? <Text accessibilityRole="header" style={{ color: p.tinta, fontFamily: fonts.serif, fontSize: 25, lineHeight: 31, marginTop: 4 }}>{opcion.referencia}</Text> : null}
+      {opcion ? <Text accessibilityRole="header" style={{ color: p.tinta, fontFamily: fonts.serif, fontSize: 24, lineHeight: 30, marginTop: 2 }}>{opcion.referencia}</Text> : null}
       {lectura.opciones.length > 1 ? (
-        <View accessibilityLabel={tx.opciones} style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 14 }}>
-          {lectura.opciones.map((item, i) => <BotonLectura key={`${item.audioId}-${i}`} p={p} texto={`${nombreDeOpcion(item, lang)}: ${item.referencia}`} activo={item === opcion} onPress={() => onElegir(i)} />)}
+        <View accessibilityLabel={tx.opciones} style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 20 }}>
+          {lectura.opciones.map((item, i) => {
+            const completa = `${nombreDeOpcion(item, lang)}: ${item.referencia}`;
+            // La referencia de la elegida ya está en el título.
+            return <Opcion key={`${item.audioId}-${i}`} p={p} texto={item === opcion ? nombreDeOpcion(item, lang) : completa} label={completa} elegida={item === opcion} onPress={() => onElegir(i)} />;
+          })}
         </View>
       ) : null}
       {opcion?.versiculos ? (
         <>
           {opcion.numeracionDistinta ? <Text style={nota}>{tx.numeracion}</Text> : null}
           {opcion.otraRecension ? <Text style={nota}>{tx.recension}</Text> : null}
-          <View style={{ marginTop: 16 }}><Versiculos p={p} lang={lang} versiculos={opcion.versiculos} audio={opcion.audio} tamano={tamano} /></View>
+          <View style={{ marginTop: 10 }}><Versiculos p={p} lang={lang} versiculos={opcion.versiculos} audio={opcion.audio} tamano={tamano} /></View>
         </>
       ) : (
         <Text style={nota}>{opcion?.estado === "bloqueada" ? tx.bloqueada : (opcion?.motivo?.texto ?? lectura.motivo?.texto ?? tx.noDisponible)}</Text>
