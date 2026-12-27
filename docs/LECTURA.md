@@ -17,16 +17,18 @@ Sin `fecha`, el día de hoy en España (Europe/Madrid). Responde 200 con celebra
 | `texto` | Trae `versiculos` |
 | `bloqueada` | Hay texto, pero falta acceso. El motivo es `sin-sesion` o `sin-permiso` |
 | `sin-texto` | No hay texto fiable para esa cita |
-| `incompleta` | La fuente da el salmo sin versículos |
-| `no-disponible` | La fuente no da la cita |
+| `incompleta` | La cita no dice los versículos |
+| `no-disponible` | No hay cita |
 
 Todo lo que no es `texto` lleva `motivo: { codigo, texto }` y nunca `versiculos`. El motivo está en la opción, o en la lectura si no hay opciones.
+
+Los datos de 2027 están completos: con acceso, todas las lecturas en español llegan como `texto`. Los otros estados quedan para un fallo o para otro año con huecos. Si la aclamación del día es una fórmula litúrgica y no un pasaje de la Biblia, los datos la marcan con `oculta` y la respuesta no la trae. En la Vigilia Pascual tampoco viene, porque el salmo 118 hace de aclamación.
 
 Errores: 400 `fecha-invalida`, 404 `fecha-sin-lecturas` (con `desde` y `hasta`) y 503 `no-disponible`.
 
 ## `GET /api/biblia/<libro>/<capitulo>?lang=es`
 
-`libro` es el id del manifiesto (`gn`, `sal`, `1cor`). Los salmos van con la numeración hebrea. Responde 200 con el capítulo entero, 401 o 403 sin acceso, y 404 `sin-texto` con su motivo. Los errores de acceso traen la referencia y ningún versículo.
+`libro` es el id del manifiesto (`gn`, `sal`, `1cor`). Los salmos van con la numeración hebrea. Responde 200 con el capítulo entero, 401 o 403 sin acceso, y 404 `sin-texto` con su motivo. En español solo pasa con el salmo 10, que va unido al 9. `nota` es una aclaración del capítulo que las pantallas enseñan sobre el texto; la llevan Ester 5 y los capítulos completados que se numeran de otra forma (Éxodo 40, Tobías 9 a 11 y Judit 7 a 16). Los errores de acceso traen la referencia y ningún versículo.
 
 ## Tiempos y audio
 
