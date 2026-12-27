@@ -64,6 +64,9 @@ export type MisaServida = {
 
 export type LecturasDelDia = {
   fecha: string;
+  /** Primer y último día con lecturas. */
+  desde: string;
+  hasta: string;
   idioma: "es" | "en";
   celebracion: CelebracionServida;
   otrasCelebraciones: (CelebracionServida & { color: ColorLiturgico })[];
@@ -98,11 +101,18 @@ export function fechaLecturaValida(valor: unknown): valor is string {
   return !Number.isNaN(dia.getTime()) && dia.toISOString().slice(0, 10) === valor;
 }
 
-/** Día natural en España, que es el que manda para las lecturas de hoy. */
+/** Último domingo del mes a la 01:00 UTC, que es cuando cambia la hora en la Unión Europea. */
+function cambioDeHora(anio: number, mes: number): number {
+  const ultimo = new Date(Date.UTC(anio, mes + 1, 0, 1));
+  return ultimo.getTime() - ultimo.getUTCDay() * 86_400_000;
+}
+
+/** Día natural en España, que es el que manda para las lecturas de hoy. Sin Intl: en los móviles no siempre está completo. */
 export function diaEnMadrid(ahora: Date): string {
-  const partes = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(ahora);
-  const valor = (tipo: string) => partes.find((parte) => parte.type === tipo)?.value ?? "";
-  return `${valor("year")}-${valor("month")}-${valor("day")}`;
+  const instante = ahora.getTime();
+  const anio = ahora.getUTCFullYear();
+  const verano = instante >= cambioDeHora(anio, 2) && instante < cambioDeHora(anio, 9);
+  return new Date(instante + (verano ? 2 : 1) * 3_600_000).toISOString().slice(0, 10);
 }
 
 export function rutaLecturas(fecha: string | null, idioma: "es" | "en"): string {

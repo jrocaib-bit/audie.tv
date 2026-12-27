@@ -374,3 +374,4 @@ export {
   type TextoEpisodio,
   type VersiculoPanel,
 } from "./texto-panel";
+export * from "./lectura-vista";

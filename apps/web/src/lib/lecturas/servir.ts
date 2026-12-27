@@ -52,6 +52,11 @@ export async function textosDe(ids: readonly string[], leer: (id: string) => Pro
   return textos;
 }
 
+/** En inglés todavía no hay texto de todos los episodios. En español la falta de un texto se trata como un fallo. */
+export async function sinTextoEnIdioma(ids: readonly string[], leer: (id: string) => Promise<LecturaTexto>, idioma: Idioma): Promise<boolean> {
+  return idioma !== "es" && (await textosDe(ids, leer, idioma)) === "idioma-sin-texto";
+}
+
 export async function servirDia(request: Request, dia: DiaDatos, datos: DatosLecturas, idioma: Idioma): Promise<LecturasDelDia> {
   const decidir = crearDecisor(request);
   const leer = lectorDeTextos(idioma);
@@ -74,6 +79,8 @@ export async function servirDia(request: Request, dia: DiaDatos, datos: DatosLec
       const motivo = motivoDe(opcion.motivo ?? "no-disponible", idioma, datos.motivos);
       return { ...base, motivo: opcion.faltan ? { ...motivo, texto: `${motivo.texto} (${opcion.faltan.join(", ")})` } : motivo };
     }
+    // Si el idioma no tiene texto se dice antes de pedir la cuenta: entrar no serviría de nada.
+    if (await sinTextoEnIdioma(opcion.episodios, leer, idioma)) return { ...base, estado: "sin-texto", motivo: motivoDe("idioma-sin-texto", idioma) };
     const decision = await decidirTodos(decidir, opcion.episodios);
     if (!decision.permitido) return { ...base, estado: "bloqueada", motivo: motivoDe(decision.error, idioma) };
     const textos = await textosDe(opcion.episodios, leer, idioma);
@@ -113,6 +120,8 @@ export async function servirDia(request: Request, dia: DiaDatos, datos: DatosLec
 
   return {
     fecha: dia.fecha,
+    desde: datos.desde,
+    hasta: datos.hasta,
     idioma,
     celebracion: { id: dia.celebracion.id, nombre: dia.celebracion[idioma], rango: dia.celebracion.rango },
     otrasCelebraciones: (dia.otrasCelebraciones ?? []).map((item) => ({ id: item.id, nombre: item[idioma], rango: item.rango, color: item.color })),

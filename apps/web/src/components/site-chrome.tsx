@@ -73,7 +73,8 @@ export function SiteHeader() {
 
 export function VeloCromo() {
   const pathname = usePathname();
-  if (pathname === "/ahora" || pathname === "/anio" || pathname === "/coche" || pathname === "/compartir" || esRutaPublica(pathname)) return null;
+  // En /leer el fondo puede ser claro y el velo oscuro lo mancharía.
+  if (pathname === "/leer" || pathname === "/ahora" || pathname === "/anio" || pathname === "/coche" || pathname === "/compartir" || esRutaPublica(pathname)) return null;
   return <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 h-52 bg-gradient-to-t from-background from-35% via-background/80 to-transparent md:hidden" />;
 }
 
@@ -117,6 +118,8 @@ export function MiniPlayer() {
   const episode = catalog.episodes.find((item) => item.id === player.episodeId);
   const listo = playableEpisodes(catalog)[0] ?? null;
   const activo = Boolean(episode && player.episodeId && player.status !== "idle");
+  // Leyendo, el reproductor solo ocupa sitio si hay algo cargado.
+  if (pathname === "/leer" && !activo) return null;
   const visible = episode ?? listo;
   const playing = player.status === "playing";
   const fraccion = player.duration > 0 ? Math.min(1, player.globalTime / player.duration) : 0;

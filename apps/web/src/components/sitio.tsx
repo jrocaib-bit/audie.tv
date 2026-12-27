@@ -156,7 +156,7 @@ function tituloDe(id: string, ui: "es" | "en"): string {
   return episodio?.tituloCorto?.[ui] || episodio?.titulo?.[ui] || obraDeEpisodio(id)?.titulo[ui] || id;
 }
 
-export function SitioHome({ lang }: { lang: string }) {
+export function SitioHome({ lang, evangelio = null }: { lang: string; evangelio?: ReactNode }) {
   const copy = copiaSitio(lang);
   const ui = idiomaUi(lang);
   const portada = obraDeEpisodio("gn-01");
@@ -247,6 +247,7 @@ export function SitioHome({ lang }: { lang: string }) {
               {!hayHeroExterno ? <div className="mt-8 md:absolute md:right-8 md:bottom-8 md:mt-0 md:max-w-xs"><Placa obra={portada} lang={ui} /></div> : null}
             </div>
           </section>
+          {evangelio}
           {prueba.length > 0 ? (
             <Rail titulo={copy.todayTitle}>
               {prueba.map((episodio) => (

@@ -2,7 +2,7 @@
 
 import { useLibrary } from "@/components/library";
 
-/** La lectura con texto real llega con su interfaz propia sobre `/api/biblia` y `/api/lecturas`. */
+/** `/leer` con la función apagada. Encendida, la página pinta `LectorCapitulo`. */
 export function LecturaPantalla() {
   const { settings } = useLibrary();
   const es = settings.uiLocale === "es";

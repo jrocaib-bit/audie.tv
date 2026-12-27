@@ -390,7 +390,7 @@ export function NeoSettings() {
       </Grupo>
       <Link href="/leer" className="neo-card mt-4 flex min-h-11 items-center justify-between px-4">
         <span className="font-display text-lg">{tx(locale, "Lectura", "Reading")}</span>
-        <span className="text-sm text-muted">{tx(locale, "Texto de prueba", "Test text")}</span>
+        <span className="text-sm text-muted">{tx(locale, "Por capítulos", "By chapter")}</span>
       </Link>
       <Link href="/referencias" className="neo-card mt-4 flex min-h-11 items-center justify-between px-4">
         <span className="font-display text-lg">{tx(locale, "Al margen", "Margin")}</span>

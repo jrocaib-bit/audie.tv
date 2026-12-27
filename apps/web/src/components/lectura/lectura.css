@@ -1,0 +1,159 @@
+/* Lectura bíblica: lecturas del día y capítulos. Los colores llegan de PALETA_TEXTO como variables en línea.
+   Va en la capa de componentes para que las utilidades de Tailwind puedan ajustar cada pieza. */
+@layer theme, base, components, utilities;
+
+/* Leyendo, la cabecera del sitio se queda arriba y deja su hueco al índice de lecturas. */
+:root:has(.lectura) .cabecera {
+  position: relative;
+}
+
+@layer components {
+.lectura {
+  background: var(--l-fondo);
+  color: var(--l-tinta);
+}
+
+.lectura :focus-visible {
+  outline: 2px solid var(--l-numero);
+  outline-offset: 2px;
+}
+
+.lectura-boton {
+  display: inline-flex;
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border: 1px solid var(--l-borde);
+  border-radius: 999px;
+  padding: 0 1rem;
+  font-size: 0.9375rem;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.lectura-boton:hover:not(:disabled) {
+  background: var(--l-actual);
+}
+
+.lectura-boton:disabled {
+  opacity: 0.4;
+}
+
+.lectura-boton[aria-pressed="true"],
+.lectura-boton[aria-current="true"] {
+  border-color: var(--l-numero);
+  background: var(--l-numero);
+  color: var(--l-fondo);
+}
+
+.lectura-redondo {
+  padding: 0;
+  width: 2.75rem;
+  flex: none;
+}
+
+.lectura-fecha::first-letter {
+  text-transform: uppercase;
+}
+
+.lectura-suave {
+  color: var(--l-suave);
+}
+
+.lectura-rotulo {
+  color: var(--l-numero);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
+.lectura-fila {
+  display: flex;
+  gap: 0.5rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  /* Deja sitio al contorno del foco. */
+  padding: 4px;
+  margin: -4px;
+}
+
+.lectura-fila > * {
+  flex: none;
+}
+
+.lectura-fila::-webkit-scrollbar {
+  display: none;
+}
+
+.lectura-indice {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--l-fondo);
+  border-bottom: 1px solid var(--l-borde);
+}
+
+.lectura-seccion {
+  scroll-margin-top: 5.5rem;
+}
+
+/* Cuerpo del texto. Serif de libro, medida de unos 62 caracteres e interlineado amplio. */
+.lectura-cuerpo {
+  max-width: 62ch;
+  font-family: Georgia, Palatino, "Palatino Linotype", "Times New Roman", serif;
+  line-height: 1.72;
+  overflow-wrap: break-word;
+}
+
+.lectura-versiculo {
+  margin: 0 -0.35em;
+  padding: 0.18em 0.35em;
+  border-radius: 0.3em;
+}
+
+.lectura-versiculo[data-corte="salto"] {
+  margin-top: 0.8em;
+}
+
+.lectura-versiculo[aria-current="true"] {
+  background: var(--l-actual);
+}
+
+.lectura-numero {
+  margin-right: 0.5em;
+  color: var(--l-numero);
+  font-family: var(--font-sans, Inter, system-ui, sans-serif);
+  font-size: 0.58em;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  line-height: 1;
+  vertical-align: 0.42em;
+}
+
+.lectura-capitulo {
+  margin: 1.4em 0 0.4em;
+  color: var(--l-numero);
+  font-size: 0.8em;
+}
+
+.lectura-selector {
+  min-height: 2.75rem;
+  max-width: 100%;
+  border: 1px solid var(--l-borde);
+  border-radius: 0.75rem;
+  background: var(--l-fondo);
+  color: var(--l-tinta);
+  padding: 0 0.75rem;
+  font-size: 1rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .lectura {
+    transition: background-color 200ms ease, color 200ms ease;
+  }
+}
+}

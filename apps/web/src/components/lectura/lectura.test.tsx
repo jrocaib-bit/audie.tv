@@ -1,0 +1,284 @@
+/** @vitest-environment jsdom */
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import axe from "axe-core";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { LecturasDelDia, VersiculoLectura } from "@audite/domain";
+
+const estado = vi.hoisted(() => ({ busqueda: "", avisar: new Set<() => void>(), player: { episodeId: null as string | null, status: "idle", globalTime: 0 } }));
+
+vi.mock("next/navigation", async () => {
+  const { useSyncExternalStore } = await import("react");
+  return {
+    usePathname: () => "/es/lecturas",
+    useRouter: () => ({ push: vi.fn() }),
+    useSearchParams: () => new URLSearchParams(useSyncExternalStore((f) => (estado.avisar.add(f), () => estado.avisar.delete(f)), () => estado.busqueda, () => estado.busqueda)),
+  };
+});
+vi.mock("@/components/library", () => ({ useLibrary: () => ({ player: estado.player, settings: { uiLocale: "es" }, catalog: { episodes: [{ id: "gn-01" }, { id: "mc-02" }] } }) }));
+
+import Biblia from "@/app/[lang]/biblia/page";
+import Portada from "@/app/[lang]/page";
+import PaginaLecturas from "@/app/[lang]/lecturas/page";
+import PaginaLeer from "@/app/leer/page";
+import { GET as capituloGET } from "@/app/api/biblia/[libro]/[capitulo]/route";
+import { GET as lecturasGET } from "@/app/api/lecturas/route";
+import { evangelioDeHoy } from "@/lib/lecturas/hoy";
+import { LectorCapitulo } from "./lector-capitulo";
+import { LecturasDia } from "./lecturas-dia";
+import { Versiculos } from "./piezas";
+
+const RANGO = { desde: "2026-12-27", hasta: "2027-12-31" };
+const HOY = "2027-01-27";
+let caida = false;
+
+function ir(busqueda: string) {
+  estado.busqueda = busqueda;
+  estado.avisar.forEach((f) => f());
+}
+
+beforeEach(() => {
+  caida = false;
+  estado.busqueda = "";
+  estado.player = { episodeId: null, status: "idle", globalTime: 0 };
+  localStorage.clear();
+  vi.stubEnv("TEXTO_BIBLICO_ACTIVO", "1");
+  vi.stubEnv("AUDIO_ACCESO", "suscripcion");
+  vi.stubEnv("AUDIO_GRATIS", "");
+  vi.stubGlobal("scrollTo", vi.fn());
+  // La API real, sin red: la misma ruta que sirve el navegador.
+  vi.stubGlobal("fetch", vi.fn(async (ruta: string, opciones: RequestInit) => {
+    if (caida) throw new Error("sin red");
+    const peticion = new Request(`http://audite.test${ruta}`, { headers: opciones.headers });
+    const capitulo = /^\/api\/biblia\/([^/]+)\/(\d+)/.exec(ruta);
+    return capitulo ? capituloGET(peticion, { params: Promise.resolve({ libro: capitulo[1]!, capitulo: capitulo[2]! }) }) : lecturasGET(peticion);
+  }));
+  vi.spyOn(window.history, "pushState").mockImplementation((_dato, _titulo, url) => ir(String(url).slice(1)));
+});
+afterEach(() => {
+  cleanup();
+  window.history.replaceState(null, "", "/");
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const mock = (tipo: "premium" | "gratis" | null) => window.history.replaceState(null, "", tipo ? `/?mock=${tipo}` : "/");
+const abrirDia = async (fecha: string, lang: "es" | "en" = "es") => {
+  ir(`fecha=${fecha}`);
+  const vista = render(<LecturasDia lang={lang} hoy={HOY} rango={RANGO} />);
+  await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+  return vista;
+};
+const violaciones = async (nodo: Element) => (await axe.run(nodo, { rules: { region: { enabled: false }, "color-contrast": { enabled: false } } })).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(" | ")}`);
+
+describe("lecturas del día", () => {
+  it("con membresía se leen las lecturas, con sus versículos, la fuente y el enlace al episodio", async () => {
+    mock("premium");
+    const { container } = await abrirDia(HOY);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Miércoles de la semana III del tiempo ordinario");
+    expect(screen.getByText("Verde")).toBeTruthy();
+    const evangelio = container.querySelector<HTMLElement>('[data-lectura="evangelio"]')!;
+    expect(within(evangelio).getByRole("heading").textContent).toBe("EvangelioMc 4,1-20");
+    expect(evangelio.querySelectorAll(".lectura-versiculo")).toHaveLength(20);
+    expect(within(evangelio).getByRole("link").getAttribute("href")).toBe("/ahora?e=mc-02");
+    expect(screen.getByTestId("aviso-fuente").textContent).toBe("Texto: Torres Amat (dominio público). Puede no coincidir palabra por palabra con el audio");
+    expect(container.querySelector('.lectura-versiculo[aria-current="true"]')).toBeNull();
+    expect(await violaciones(container)).toEqual([]);
+  }, 20000);
+
+  it.each([[null, "sin-sesion", "Entrar", "/es/entrar"], ["gratis", "sin-permiso", "Prueba 7 días gratis", "/es/membresia"]] as const)("con cuenta %s se ven las citas y una sola salida", async (cuenta, motivo, boton, destino) => {
+    mock(cuenta);
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
+    const { container } = await abrirDia(HOY);
+    expect(container.querySelectorAll("[data-bloqueo]")).toHaveLength(1);
+    expect(container.querySelector(`[data-bloqueo="${motivo}"]`)).toBeTruthy();
+    expect(screen.getByRole("link", { name: boton }).getAttribute("href")).toBe(destino);
+    expect(screen.getByText("Mc 4,1-20")).toBeTruthy();
+    expect(container.querySelector(".lectura-versiculo")).toBeNull();
+    expect(screen.queryByTestId("aviso-fuente")).toBeNull();
+    // Sin acceso, escuchar lleva a la ficha pública.
+    expect(container.querySelector('[data-lectura="evangelio"] a')?.getAttribute("href")).toBe("/es/oir/mc-02");
+  });
+
+  it("la tira, el calendario y Hoy cambian de día sin salir del rango", async () => {
+    await abrirDia("2026-12-27");
+    const tira = screen.getByRole("navigation", { name: "Días" });
+    expect(within(tira).getByRole("button", { name: /^sábado, 26/ }).hasAttribute("disabled")).toBe(true);
+    for (const flecha of screen.getAllByRole("button", { name: "Semana anterior" })) expect(flecha.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(screen.getAllByRole("button", { name: "Semana siguiente" })[0]!);
+    expect(estado.busqueda).toBe("fecha=2027-01-03");
+    fireEvent.click(screen.getByRole("button", { name: "Calendario" }));
+    const mes = screen.getByRole("group", { name: "Calendario" });
+    fireEvent.click(within(mes).getByRole("button", { name: "Mes siguiente" }));
+    fireEvent.click(within(mes).getByRole("button", { name: "miércoles, 10 de febrero de 2027" }));
+    expect(estado.busqueda).toBe("fecha=2027-02-10");
+    expect(screen.queryByRole("group", { name: "Calendario" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Volver a hoy" }));
+    expect(estado.busqueda).toBe(`fecha=${HOY}`);
+    expect(screen.queryByRole("button", { name: "Volver a hoy" })).toBeNull();
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("Miércoles"));
+  });
+
+  it("Navidad abre la misa del día y deja elegir las otras y la forma breve", async () => {
+    mock("premium");
+    const { container } = await abrirDia("2027-12-25");
+    const misas = within(screen.getByRole("group", { name: "Misas de este día" }));
+    expect(misas.getAllByRole("button").map((b) => b.textContent)).toEqual(["Misa de medianoche", "Misa de la aurora", "Misa del día"]);
+    expect(misas.getByRole("button", { name: "Misa del día" }).getAttribute("aria-pressed")).toBe("true");
+    const evangelio = () => container.querySelector<HTMLElement>('[data-lectura="evangelio"]')!;
+    const largo = evangelio().querySelectorAll(".lectura-versiculo").length;
+    fireEvent.click(within(evangelio()).getByRole("button", { name: "Forma breve: Jn 1,1-5.9-14" }));
+    expect(evangelio().querySelectorAll(".lectura-versiculo").length).toBeLessThan(largo);
+    expect(evangelio().querySelector('[data-corte="salto"]')).toBeTruthy();
+    fireEvent.click(misas.getByRole("button", { name: "Misa de medianoche" }));
+    expect(within(evangelio()).getByRole("heading").textContent).toContain("Lc 2,1-14");
+  });
+
+  it("la Vigilia Pascual llega a cualquier lectura desde el índice", async () => {
+    mock("premium");
+    const { container } = await abrirDia("2027-03-27");
+    const indice = within(screen.getByRole("navigation", { name: "Lecturas de esta misa" }));
+    const rotulos = indice.getAllByRole("button").map((b) => b.textContent);
+    expect(rotulos).toHaveLength(18);
+    expect(new Set(rotulos).size).toBe(18);
+    fireEvent.click(indice.getByRole("button", { name: "Epístola" }));
+    expect(document.activeElement?.textContent).toContain("Rom 6,3-11");
+    fireEvent.click(within(container.querySelector<HTMLElement>('[data-lectura="epistola"]')!).getByRole("button", { name: "Siguiente: Salmo 118" }));
+    expect(document.activeElement?.textContent).toContain("Salmo 118");
+  });
+
+  it("dice una vez que las Témporas tienen lecturas propias, y el motivo de una lectura sin texto", async () => {
+    mock("premium");
+    const { container, unmount } = await abrirDia("2027-10-05");
+    expect(screen.getAllByText("Este día tiene lecturas propias en España y todavía no las tenemos.")).toHaveLength(1);
+    expect(screen.queryByRole("navigation", { name: "Lecturas de esta misa" })).toBeNull();
+    expect(container.querySelector("[data-lectura]")).toBeNull();
+    unmount();
+    const otro = await abrirDia("2027-07-29");
+    expect(otro.container.querySelector('[data-estado="sin-texto"]')?.textContent).toBe("Todavía no tenemos el texto de este capítulo. (Ex 40)");
+    expect(otro.container.querySelector('[data-lectura="evangelio"] .lectura-versiculo')).toBeTruthy();
+  });
+
+  it("fuera de rango lleva a la fecha más cercana y una fecha imposible abre hoy", async () => {
+    const { unmount } = await abrirDia("2028-02-01");
+    expect(screen.getByRole("alert").textContent).toContain("Tenemos lecturas del 27 de diciembre de 2026 al 31 de diciembre de 2027.");
+    fireEvent.click(screen.getByRole("button", { name: "Ir al 31 de diciembre de 2027" }));
+    expect(estado.busqueda).toBe("fecha=2027-12-31");
+    unmount();
+    const { container } = await abrirDia("2027-02-30");
+    expect(container.querySelector(`[data-fecha="${HOY}"]`)).toBeTruthy();
+  });
+
+  it("si falla la red se puede reintentar", async () => {
+    caida = true;
+    await abrirDia(HOY);
+    expect(screen.getByRole("alert").textContent).toContain("Las lecturas no han cargado.");
+    caida = false;
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toBeTruthy());
+  });
+
+  it("en inglés dice que no hay texto antes de pedir una cuenta", async () => {
+    const { container } = await abrirDia(HOY, "en");
+    expect(screen.getAllByText("There is no text in this language yet.").length).toBeGreaterThan(2);
+    expect(container.querySelector("[data-bloqueo]")).toBeNull();
+    expect(screen.getByRole("link", { name: "Read in Spanish" }).getAttribute("href")).toBe(`/es/lecturas?fecha=${HOY}`);
+  });
+});
+
+describe("lector de capítulos", () => {
+  it("pasa de un libro a otro y vuelve, y recuerda letra y modo", async () => {
+    mock("premium");
+    ir("libro=gn&capitulo=50");
+    const { container, unmount } = render(<LectorCapitulo />);
+    await waitFor(() => expect(screen.getByTestId("versiculos")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Letra más grande" }));
+    fireEvent.click(screen.getByRole("button", { name: "Modo día" }));
+    expect(screen.getByTestId("versiculos").style.fontSize).toBe("21px");
+    fireEvent.click(screen.getByRole("button", { name: "Capítulo siguiente: Éxodo 1" }));
+    expect(estado.busqueda).toBe("libro=ex&capitulo=1");
+    expect(document.activeElement?.textContent).toBe("Éxodo 1");
+    await waitFor(() => expect(screen.getByTestId("versiculos").querySelectorAll(".lectura-versiculo")).toHaveLength(22));
+    expect(screen.getByRole("button", { name: "Capítulo anterior: Génesis 50" })).toBeTruthy();
+    expect(await violaciones(container)).toEqual([]);
+    unmount();
+    render(<LectorCapitulo />);
+    expect(screen.getByRole("main").dataset.modo).toBe("dia");
+    await waitFor(() => expect(screen.getByTestId("versiculos").style.fontSize).toBe("21px"));
+  }, 20000);
+
+  it("Génesis 1 no tiene anterior, Apocalipsis 22 no tiene siguiente y los selectores cambian de capítulo", async () => {
+    mock("premium");
+    render(<LectorCapitulo />);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Génesis 1");
+    expect(screen.queryByRole("button", { name: /Capítulo anterior/ })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Libro"), { target: { value: "ap" } });
+    fireEvent.change(screen.getByLabelText("Capítulo"), { target: { value: "22" } });
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Apocalipsis 22");
+    expect(screen.queryByRole("button", { name: /Capítulo siguiente/ })).toBeNull();
+    await waitFor(() => expect(screen.getByTestId("versiculos")).toBeTruthy());
+  });
+
+  it("sin sesión pide entrar y sin texto da el motivo", async () => {
+    ir("libro=ex&capitulo=3");
+    render(<LectorCapitulo />);
+    expect((await screen.findByRole("link", { name: "Entrar" })).getAttribute("href")).toBe("/es/entrar");
+    act(() => ir("libro=ex&capitulo=40"));
+    expect(await screen.findByText("Todavía no tenemos el texto de este capítulo.")).toBeTruthy();
+  });
+});
+
+describe("versículo que suena", () => {
+  const versiculos: VersiculoLectura[] = [1, 2, 3].map((n) => ({ ref: `Gn 1,${n}`, cap: 1, v: String(n), texto: `Texto ${n}`, episodio: "gn-01", t: n * 10 }));
+  it("se resalta solo con tiempos y con ese episodio en marcha", () => {
+    const actual = () => document.querySelector('[aria-current="true"]')?.textContent ?? null;
+    estado.player = { episodeId: "gn-01", status: "playing", globalTime: 25 };
+    const { rerender } = render(<Versiculos versiculos={versiculos} audio={null} lang="es" tamano={1} />);
+    expect(actual()).toContain("Texto 2");
+    rerender(<Versiculos versiculos={versiculos.map(({ t: _t, ...resto }) => resto)} audio={null} lang="es" tamano={1} />);
+    expect(actual()).toBeNull();
+    estado.player = { episodeId: "ex-01", status: "playing", globalTime: 25 };
+    rerender(<Versiculos versiculos={versiculos} audio={null} lang="es" tamano={2} />);
+    expect(actual()).toBeNull();
+  });
+});
+
+describe("accesos y función apagada", () => {
+  const es = { params: Promise.resolve({ lang: "es" }) };
+
+  it("la portada enseña el Evangelio del día sin texto bíblico", async () => {
+    vi.useFakeTimers({ now: new Date("2027-01-27T10:00:00Z"), toFake: ["Date"] });
+    const html = renderToStaticMarkup(await Portada(es));
+    vi.useRealTimers();
+    const tarjeta = html.slice(html.indexOf("data-evangelio="), html.indexOf("</section>", html.indexOf("data-evangelio=")));
+    for (const dato of ["Evangelio del día", "Mc 4,1-20", "Miércoles de la semana III", "Verde", 'href="/es/lecturas"']) expect(tarjeta).toContain(dato);
+    expect(html).not.toContain("enseñar cerca del mar");
+    expect(await evangelioDeHoy("es", new Date("2030-01-01T10:00:00Z"))).toBeNull();
+  });
+
+  it("en Biblia se elige entre escuchar y leer, y la elección vale para todos los libros", async () => {
+    render(await Biblia(es));
+    const libro = screen.getByRole("button", { name: /^Éxodo/ });
+    fireEvent.click(libro);
+    const panel = within(document.getElementById(libro.getAttribute("aria-controls")!)!);
+    expect(panel.getByRole("link", { name: "Éxodo 3" }).getAttribute("href")).toContain("/es/oir/");
+    fireEvent.click(panel.getByRole("button", { name: "Leer" }));
+    expect(panel.getByRole("link", { name: "Leer Éxodo 3" }).getAttribute("href")).toBe("/leer?libro=ex&capitulo=3&lang=es");
+    expect(panel.getAllByRole("link")).toHaveLength(40);
+  });
+
+  it("apagada no deja ningún acceso", async () => {
+    vi.stubEnv("TEXTO_BIBLICO_ACTIVO", "");
+    const portada = renderToStaticMarkup(await Portada(es));
+    const biblia = renderToStaticMarkup(await Biblia(es));
+    for (const html of [portada, biblia]) expect(html).not.toMatch(/data-evangelio|\/lecturas|\/leer\?|>Leer</);
+    await expect(PaginaLecturas(es)).rejects.toThrow();
+    expect(renderToStaticMarkup(<PaginaLeer />)).toContain("Pronto");
+  });
+});
+
+it("la respuesta de la API lleva el rango que usa el calendario", async () => {
+  const dia = (await (await lecturasGET(new Request(`http://audite.test/api/lecturas?fecha=${HOY}`))).json()) as LecturasDelDia;
+  expect(dia).toMatchObject(RANGO);
+});

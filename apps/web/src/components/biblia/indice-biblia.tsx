@@ -4,10 +4,13 @@ import {
   episodioDelLibro,
   hrefDeCapitulo,
   nombreDeCapitulo,
+  textosLectura,
   type CapituloIndice,
   type LibroIndice,
 } from "@audite/domain";
 import Link from "next/link";
+import { Fragment } from "react";
+import { CapitulosDelLibro, ModoCapitulos } from "@/components/biblia/modo-capitulos";
 import { LibroDesplegable } from "@/components/biblia/libro-desplegable";
 import { FiltroCatalogo } from "@/components/movimiento";
 import { BotonOro } from "@/components/sala/boton-oro";
@@ -71,6 +74,7 @@ function Libro({ lang, ui, libro, copy }: { lang: string; ui: Ui; libro: LibroIn
       testamento={libro.testamento}
       busqueda={`${libro.titulo.es} ${libro.titulo.en} ${libro.id}`}
     >
+      <CapitulosDelLibro libro={{ id: libro.id, titulo: libro.titulo, numeros: libro.capitulos.map((capitulo) => capitulo.n) }} lang={lang}>
       <ul aria-label={`${copy.bibleChaptersOf} ${nombre}`} className="biblia-capitulos" data-capitulos={libro.id}>
         {libro.capitulos.map((capitulo) => (
           <Capitulo key={capitulo.n} lang={lang} ui={ui} libro={libro} capitulo={capitulo} copy={copy} />
@@ -87,6 +91,7 @@ function Libro({ lang, ui, libro, copy }: { lang: string; ui: Ui; libro: LibroIn
           </p>
         );
       })}
+      </CapitulosDelLibro>
     </LibroDesplegable>
   );
 }
@@ -110,16 +115,19 @@ function Prueba({ id, lang, copy }: { id: string; lang: string; copy: SitioCopy 
   );
 }
 
-export function SitioBiblia({ lang }: { lang: string }) {
+/** `leer` añade la lectura por capítulos. Lo decide el servidor con TEXTO_BIBLICO_ACTIVO. */
+export function SitioBiblia({ lang, leer = false }: { lang: string; leer?: boolean }) {
   const copy = copiaSitio(lang);
   if (!copy) return null;
   const ui: Ui = lang === "en" ? "en" : "es";
   const indice = indiceCapitulos();
+  const Marco = leer ? ModoCapitulos : Fragment;
   return (
     <main className="mx-auto w-full max-w-6xl px-5 py-12 md:px-8" data-indice-biblia="">
       <h1 className="font-display text-5xl">{copy.bibleTitle}</h1>
-      <p className="mt-4 max-w-xl text-lg text-[#B7AB9C]">{copy.bibleIntro}</p>
+      <p className="mt-4 max-w-xl text-lg text-[#B7AB9C]">{leer ? textosLectura(ui).introBiblia : copy.bibleIntro}</p>
       <Prueba id="biblia-prueba" lang={lang} copy={copy} />
+      <Marco>
       <FiltroCatalogo
         etiqueta={copy.bibleTestament}
         todos={copy.bibleAll}
@@ -143,6 +151,7 @@ export function SitioBiblia({ lang }: { lang: string }) {
           </section>
         ))}
       </FiltroCatalogo>
+      </Marco>
     </main>
   );
 }
