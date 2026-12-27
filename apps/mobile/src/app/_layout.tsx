@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { pendienteListo } from "../acceso";
 import { Platform, View } from "react-native";
 import { fuenteGazpacho } from "../gazpacho";
+import { useSesionDeLecturas } from "../lecturas/useLecturas";
 import { MobileProvider } from "../state";
 import { textoErrorAudio, tx } from "../textos";
 import { MiniPlayer } from "../ui/MiniPlayer";
@@ -24,6 +25,7 @@ function Shell() {
   const t = tx(lang);
   const path = usePathname();
   const router = useRouter();
+  useSesionDeLecturas(lang);
   const cargado = useEpisodioCargado();
   const reproducir = useReproducir();
   const cola = useCola();
@@ -89,6 +91,7 @@ function Shell() {
         <Stack.Screen name="notas" options={cabecera} />
         <Stack.Screen name="referencias" options={cabecera} />
         <Stack.Screen name="leer" options={cabecera} />
+        <Stack.Screen name="lecturas" options={cabecera} />
         <Stack.Screen name="creditos" options={cabecera} />
         <Stack.Screen name="reto/[id]" options={cabecera} />
         <Stack.Screen name="biblia" options={cabecera} />

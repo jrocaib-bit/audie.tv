@@ -236,7 +236,7 @@ describe("versículo que suena", () => {
     estado.player = { episodeId: "gn-01", status: "playing", globalTime: 25 };
     const { rerender } = render(<Versiculos versiculos={versiculos} audio={null} lang="es" tamano={1} />);
     expect(actual()).toContain("Texto 2");
-    rerender(<Versiculos versiculos={versiculos.map(({ t: _t, ...resto }) => resto)} audio={null} lang="es" tamano={1} />);
+    rerender(<Versiculos versiculos={versiculos.map((versiculo) => ({ ...versiculo, t: undefined }))} audio={null} lang="es" tamano={1} />);
     expect(actual()).toBeNull();
     estado.player = { episodeId: "ex-01", status: "playing", globalTime: 25 };
     rerender(<Versiculos versiculos={versiculos} audio={null} lang="es" tamano={2} />);

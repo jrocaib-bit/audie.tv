@@ -13,7 +13,7 @@
 export const CLAVE_PREFERENCIAS_HOY = "audite.hoy.preferencias.v1";
 
 /** Bloques estables de Hoy, en su orden por defecto. */
-export const BLOQUES_HOY = ["camino", "en-curso", "continuar", "historias"] as const;
+export const BLOQUES_HOY = ["evangelio", "camino", "en-curso", "continuar", "historias"] as const;
 export type BloqueHoy = (typeof BLOQUES_HOY)[number];
 
 export type Orden = { orden: string[] };
@@ -172,6 +172,16 @@ export function ordenar<T extends string>(disponibles: readonly T[], lista: Orde
 export function visibles<T extends string>(disponibles: readonly T[], lista: ListaOrdenada): T[] {
   const ocultos = new Set(lista.ocultos);
   return ordenar(disponibles, lista).filter((id) => !ocultos.has(id));
+}
+
+/**
+ * El Evangelio del día entra el primero también para quien ya había ordenado Hoy. Desde ahí se mueve como los demás.
+ * Con las lecturas apagadas no figura entre los bloques, tampoco al editar.
+ */
+export function bloquesDeHoy(lista: ListaOrdenada, conEvangelio: boolean): { disponibles: BloqueHoy[]; lista: ListaOrdenada } {
+  if (!conEvangelio) return { disponibles: BLOQUES_HOY.filter((bloque) => bloque !== "evangelio"), lista };
+  const nuevo = lista.orden.length > 0 && !lista.orden.includes("evangelio");
+  return { disponibles: [...BLOQUES_HOY], lista: nuevo ? { ...lista, orden: ["evangelio", ...lista.orden] } : lista };
 }
 
 export function estaOculto(lista: ListaOrdenada, id: string): boolean {

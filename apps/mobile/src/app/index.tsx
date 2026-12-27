@@ -1,9 +1,12 @@
+import { textosLectura } from "@audite/domain";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { estadoEnCurso, huellaDe, repartirEnCurso, type TarjetaEnCurso } from "../hoy-empezados";
 import { opcionesMenu, type OpcionMenu } from "../hoy-menu";
-import { BLOQUES_HOY, PREFERENCIAS_INICIALES, alternarVisible, desfijar, estaFijado, estaOculto, fijar, mover, moverFijado, ordenar, puedeMover, quitar, visibles, volverAMostrar, type BloqueHoy, type PreferenciasHoy } from "../hoy-preferencias";
+import { PREFERENCIAS_INICIALES, alternarVisible, bloquesDeHoy, desfijar, estaFijado, estaOculto, fijar, mover, moverFijado, ordenar, puedeMover, quitar, visibles, volverAMostrar, type BloqueHoy, type ListaOrdenada, type PreferenciasHoy } from "../hoy-preferencias";
+import { TarjetaEvangelio } from "../lecturas/TarjetaEvangelio";
+import { useDia, useHoyMadrid, useLecturasActivas } from "../lecturas/useLecturas";
 import { fonts } from "../theme";
 import { tx } from "../textos";
 import { th, llenar } from "../textos-hoy";
@@ -37,6 +40,11 @@ export default function Hoy() {
   const caminoId = library.settings.caminoActivo || "biblia";
   const enCurso = useEnCurso();
   const { preferencias, cambiar } = usePreferenciasHoy();
+  const lecturasActivas = useLecturasActivas();
+  const { resultado: evangelio } = useDia(useHoyMadrid(), lang);
+  const { disponibles, lista: bloquesHoy } = bloquesDeHoy(preferencias.bloques, lecturasActivas);
+  /** Cambia los bloques partiendo de lo que se ve, con el Evangelio ya en su sitio. */
+  const cambiarBloques = (siguiente: (lista: ListaOrdenada) => ListaOrdenada) => cambiar((p) => ({ ...p, bloques: siguiente(bloquesDeHoy(p.bloques, lecturasActivas).lista) }));
   const [editando, setEditando] = useState(false);
   /** Menú contextual abierto: el de una tarjeta de «En curso» o el del episodio de hoy. */
   const [menu, setMenu] = useState<{ tipo: "tarjeta"; tarjeta: TarjetaEnCurso } | { tipo: "episodio" } | null>(null);
@@ -79,6 +87,7 @@ export default function Hoy() {
   );
 
   const bloques: Record<BloqueHoy, React.ReactNode> = {
+    evangelio: evangelio?.estado.tipo === "listo" ? <TarjetaEvangelio c={c} lang={lang} dia={evangelio.estado.dia} onPress={() => router.push("/lecturas")} /> : null,
     camino: (
       <View style={{ gap: 4 }}>
       {m.estado === "completado" || !hero ? (
@@ -191,16 +200,16 @@ export default function Hoy() {
     ) : null,
   };
 
-  const nombreBloque: Record<BloqueHoy, string> = { camino: t.bloqueCamino, "en-curso": t.enCurso, continuar: t.bloqueContinuar, historias: t.historias };
+  const nombreBloque: Record<BloqueHoy, string> = { evangelio: textosLectura(lang).evangelioDelDia, camino: t.bloqueCamino, "en-curso": t.enCurso, continuar: t.bloqueContinuar, historias: t.historias };
   const notaBloque: Partial<Record<BloqueHoy, string>> = { camino: `${t.miCamino}: ${m.camino.nombre}`, "en-curso": t.notaEnCurso, continuar: m.continuar ? m.continuar.titulo : t.notaContinuar };
-  const bloquesVisibles = visibles(BLOQUES_HOY, preferencias.bloques);
+  const bloquesVisibles = visibles(disponibles, bloquesHoy);
   const pintados = bloquesVisibles.filter((b) => bloques[b] !== null);
 
   const editor = (
     <View style={{ gap: 10 }}>
       <Text style={{ color: c.muted, fontFamily: fonts.sans, fontSize: 14, lineHeight: 20, marginBottom: 4 }}>{t.editarAyuda}</Text>
-      {ordenar(BLOQUES_HOY, preferencias.bloques).map((b) => {
-        const mov = puedeMover(BLOQUES_HOY, preferencias.bloques, b);
+      {ordenar(disponibles, bloquesHoy).map((b) => {
+        const mov = puedeMover(disponibles, bloquesHoy, b);
         return (
           <View key={b} style={{ gap: 2 }}>
             <FilaEditable
@@ -208,12 +217,12 @@ export default function Hoy() {
               t={t}
               nombre={nombreBloque[b]}
               nota={notaBloque[b]}
-              oculto={estaOculto(preferencias.bloques, b)}
+              oculto={estaOculto(bloquesHoy, b)}
               subir={mov.subir}
               bajar={mov.bajar}
-              onAlternar={() => cambiar((p) => ({ ...p, bloques: alternarVisible(p.bloques, b) }))}
-              onSubir={() => cambiar((p) => ({ ...p, bloques: mover(BLOQUES_HOY, p.bloques, b, -1) }))}
-              onBajar={() => cambiar((p) => ({ ...p, bloques: mover(BLOQUES_HOY, p.bloques, b, 1) }))}
+              onAlternar={() => cambiarBloques((lista) => alternarVisible(lista, b))}
+              onSubir={() => cambiarBloques((lista) => mover(disponibles, lista, b, -1))}
+              onBajar={() => cambiarBloques((lista) => mover(disponibles, lista, b, 1))}
             />
             {b === "en-curso"
               ? tarjetasVisibles.map((x) => {

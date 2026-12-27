@@ -1,0 +1,163 @@
+import {
+  COLOR_HEX,
+  PALETA_TEXTO,
+  TAMANOS_TEXTO,
+  corteAntes,
+  textosLectura,
+  textosPanel,
+  versiculoQueSuena,
+  type AudioLectura,
+  type ColorLiturgico,
+  type ModoTexto,
+  type VersiculoLectura,
+} from "@audite/domain";
+import { Stack, useRouter } from "expo-router";
+import { Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { LETRA } from "../libros/estilos";
+import { fonts } from "../theme";
+import { Icono, type NombreIcono } from "../ui/Icono";
+import { useTema } from "../ui/tema";
+import { useReproducir } from "../ui/useReproducir";
+import type { AvisoLectura } from "./almacen";
+
+export type PaletaTexto = (typeof PALETA_TEXTO)[ModoTexto];
+export type Idioma = "es" | "en";
+/** Ancho cómodo de la columna en tabletas y en web. */
+export const COLUMNA: ViewStyle = { width: "100%", maxWidth: 680, alignSelf: "center", paddingHorizontal: 22 };
+
+/** La barra de navegación sigue el modo de lectura. */
+export function CabeceraLectura({ p }: { p: PaletaTexto }) {
+  return <Stack.Screen options={{ headerStyle: { backgroundColor: p.fondo }, headerTintColor: p.tinta, contentStyle: { backgroundColor: p.fondo } }} />;
+}
+
+type PropsBoton = { p: PaletaTexto; texto?: string; icono?: NombreIcono; label?: string; onPress: () => void; activo?: boolean; expandido?: boolean; disabled?: boolean; sinBorde?: boolean; style?: StyleProp<ViewStyle>; children?: React.ReactNode };
+
+/** Botón de las pantallas de lectura. Usa la paleta del texto porque el fondo puede ser claro. */
+export function BotonLectura({ p, texto, icono, label, onPress, activo, expandido, disabled, sinBorde, style, children }: PropsBoton) {
+  const tinta = activo ? p.fondo : p.tinta;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected: activo, disabled, expanded: expandido }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        { minHeight: 44, minWidth: 44, borderRadius: 22, borderWidth: 1, borderColor: activo ? p.numero : sinBorde ? "transparent" : p.borde, backgroundColor: activo ? p.numero : pressed ? p.actual : "transparent", maxWidth: "100%", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingHorizontal: texto ? 16 : 0, paddingVertical: texto ? 8 : 0, opacity: disabled ? 0.4 : 1 },
+        style,
+      ]}
+    >
+      {icono ? <Icono nombre={icono} size={18} color={tinta} /> : null}
+      {texto ? <Text style={{ color: tinta, fontFamily: fonts.medium, fontSize: 15, flexShrink: 1 }}>{texto}</Text> : null}
+      {children}
+    </Pressable>
+  );
+}
+
+export function ControlesTexto({ p, lang, tamano, modo, onTamano, onModo }: { p: PaletaTexto; lang: Idioma; tamano: number; modo: ModoTexto; onTamano: (delta: -1 | 1) => void; onModo: () => void }) {
+  const tx = textosPanel(lang);
+  return (
+    <View style={{ flexDirection: "row", gap: 4 }}>
+      <BotonLectura p={p} label={tx.menos} disabled={tamano === 0} onPress={() => onTamano(-1)}>
+        <Text maxFontSizeMultiplier={1.3} style={{ color: p.tinta, fontFamily: fonts.medium, fontSize: 14 }}>A</Text>
+      </BotonLectura>
+      <BotonLectura p={p} label={tx.mas} disabled={tamano === TAMANOS_TEXTO.length - 1} onPress={() => onTamano(1)}>
+        <Text maxFontSizeMultiplier={1.3} style={{ color: p.tinta, fontFamily: fonts.medium, fontSize: 20 }}>A</Text>
+      </BotonLectura>
+      <BotonLectura p={p} icono={modo === "noche" ? "hoy" : "luna"} label={modo === "noche" ? tx.modoDia : tx.modoNoche} onPress={onModo} />
+    </View>
+  );
+}
+
+export function PuntoColor({ color, borde }: { color: ColorLiturgico; borde: string }) {
+  return <View style={{ width: 12, height: 12, borderRadius: 6, borderWidth: 1, borderColor: borde, backgroundColor: COLOR_HEX[color] }} />;
+}
+
+export function Rotulo({ p, children }: { p: PaletaTexto; children: string }) {
+  return <Text style={{ color: p.numero, fontFamily: fonts.medium, fontSize: 12, fontWeight: "600", letterSpacing: 1.6, textTransform: "uppercase" }}>{children}</Text>;
+}
+
+/** Versículos en columna. Resalta el que suena solo si hay tiempos de ese episodio. */
+export function Versiculos({ p, lang, versiculos, audio, tamano }: { p: PaletaTexto; lang: Idioma; versiculos: VersiculoLectura[]; audio: AudioLectura | null; tamano: number }) {
+  const { library } = useTema();
+  const tx = textosLectura(lang);
+  const letra = TAMANOS_TEXTO[tamano] ?? TAMANOS_TEXTO[1];
+  const actual = versiculoQueSuena({ versiculos, audio }, library.cargadoId ? { id: library.cargadoId, segundo: library.globalTime } : null);
+  return (
+    <View testID="versiculos">
+      {versiculos.map((versiculo, i) => {
+        const corte = corteAntes(versiculos, i);
+        return (
+          <View key={`${versiculo.ref}-${i}`} style={{ marginTop: corte === "salto" ? letra * 0.8 : 0 }}>
+            {corte === "capitulo" ? <Text style={{ color: p.numero, fontFamily: LETRA, fontSize: letra * 0.8, marginTop: letra * 1.2, marginBottom: letra * 0.4 }}>{versiculo.episodio.startsWith("sal-") ? tx.salmo : tx.capitulo} {versiculo.cap}</Text> : null}
+            <Text
+              accessibilityLabel={`${tx.versiculo} ${versiculo.v}. ${versiculo.texto}`}
+              accessibilityState={i === actual ? { selected: true } : undefined}
+              style={{ color: p.tinta, fontFamily: LETRA, fontSize: letra, lineHeight: Math.round(letra * 1.68), marginHorizontal: -6, paddingHorizontal: 6, paddingVertical: letra * 0.18, borderRadius: 6, backgroundColor: i === actual ? p.actual : "transparent" }}
+            >
+              <Text style={{ color: p.numero, fontFamily: fonts.medium, fontSize: Math.round(letra * 0.62) }}>{versiculo.v}{"  "}</Text>
+              {versiculo.texto}
+            </Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Aviso discreto de que se está leyendo la copia del dispositivo. */
+export function AvisoCopia({ p, lang, aviso }: { p: PaletaTexto; lang: Idioma; aviso: AvisoLectura }) {
+  if (!aviso) return null;
+  const tx = textosLectura(lang);
+  return (
+    <View testID="aviso-copia" accessibilityLiveRegion="polite" style={{ flexDirection: "row", gap: 8, alignItems: "center", marginTop: 16 }}>
+      <Icono nombre="descarga" size={16} color={p.suave} />
+      <Text style={{ color: p.suave, fontFamily: fonts.sans, fontSize: 14, lineHeight: 20, flex: 1 }}>{aviso === "sin-red" ? tx.sinRed : tx.sinActualizar}</Text>
+    </View>
+  );
+}
+
+export function AvisoCuenta({ p, lang, motivo, onReintentar }: { p: PaletaTexto; lang: Idioma; motivo: "sin-sesion" | "sin-permiso" | "temporal"; onReintentar: () => void }) {
+  const router = useRouter();
+  const tx = textosLectura(lang);
+  const texto = motivo === "sin-sesion" ? tx.sinSesion : motivo === "sin-permiso" ? tx.sinPermiso : tx.temporal;
+  return (
+    <View testID={`bloqueo-${motivo}`} style={{ marginTop: 24, borderRadius: 22, padding: 18, gap: 14, backgroundColor: p.actual }}>
+      <Text style={{ color: p.tinta, fontFamily: fonts.sans, fontSize: 17, lineHeight: 24 }}>{texto}</Text>
+      {motivo === "temporal" ? (
+        <BotonLectura p={p} texto={tx.reintentar} onPress={onReintentar} style={{ alignSelf: "flex-start" }} />
+      ) : (
+        <Pressable accessibilityRole="button" onPress={() => router.push(motivo === "sin-sesion" ? "/cuenta" : "/suscripcion")} style={{ alignSelf: "flex-start", minHeight: 48, borderRadius: 24, paddingHorizontal: 22, alignItems: "center", justifyContent: "center", backgroundColor: "#E0C48A" }}>
+          <Text style={{ color: "#100E0C", fontFamily: fonts.medium, fontSize: 16, fontWeight: "600" }}>{motivo === "sin-sesion" ? tx.entrar : tx.prueba}</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+export function Aviso({ p, texto, accion, onAccion }: { p: PaletaTexto; texto: string; accion?: string; onAccion?: () => void }) {
+  return (
+    <View accessibilityLiveRegion="polite" style={{ paddingVertical: 32, gap: 16, alignItems: "flex-start" }}>
+      <Text style={{ color: p.tinta, fontFamily: fonts.sans, fontSize: 17, lineHeight: 25 }}>{texto}</Text>
+      {accion && onAccion ? <BotonLectura p={p} texto={accion} onPress={onAccion} /> : null}
+    </View>
+  );
+}
+
+/** Un botón por episodio. Los que todavía no tienen audio en la app lo dicen. */
+export function Escuchar({ p, lang, episodios, nombre }: { p: PaletaTexto; lang: Idioma; episodios: readonly string[]; nombre: string }) {
+  const { library } = useTema();
+  const reproducir = useReproducir();
+  const tx = textosLectura(lang);
+  if (episodios.length === 0) return null;
+  const grabados = episodios.filter((id) => library.catalog.episodes.some((episodio) => episodio.id === id));
+  if (grabados.length === 0) return <Text style={{ color: p.suave, fontFamily: fonts.sans, fontSize: 14, lineHeight: 20 }}>{tx.enPreparacion}</Text>;
+  return (
+    <>
+      {grabados.map((id) => {
+        const texto = episodios.length > 1 ? tx.escucharParte(episodios.indexOf(id) + 1, episodios.length) : tx.escucharEpisodio;
+        return <BotonLectura key={id} p={p} icono="play" texto={texto} label={`${texto}. ${nombre}`} onPress={() => reproducir(id, { contexto: { tipo: "libro", id: id.split("-")[0] ?? "" } })} />;
+      })}
+    </>
+  );
+}

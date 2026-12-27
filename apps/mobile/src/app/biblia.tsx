@@ -1,8 +1,9 @@
-import { nombreDeCapitulo, t, type LibroIndice } from "@audite/domain";
+import { nombreDeCapitulo, t, textosLectura, type LibroIndice } from "@audite/domain";
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { detalleDeCapitulo, filtrarIndice, indiceBiblia, type FiltroTestamento } from "../biblia";
+import { useLecturasActivas } from "../lecturas/useLecturas";
 import { useTema } from "../ui/tema";
 import { dark, fonts, ui } from "../theme";
 
@@ -45,13 +46,18 @@ function Capitulos({ libro, colors, locale, elegido, alElegir }: { libro: LibroI
   );
 }
 
-function Detalle({ libro, n, colors, locale, disponibles, alEscuchar }: { libro: LibroIndice; n: number; colors: Colores; locale: string; disponibles: ReadonlySet<string>; alEscuchar: () => void }) {
+function Detalle({ libro, n, colors, locale, disponibles, alEscuchar, alLeer }: { libro: LibroIndice; n: number; colors: Colores; locale: string; disponibles: ReadonlySet<string>; alEscuchar: () => void; alLeer?: () => void }) {
   const capitulo = libro.capitulos.find((item) => item.n === n);
   if (!capitulo) return null;
   const detalle = detalleDeCapitulo(libro, capitulo, locale, disponibles);
   return (
     <View accessibilityLiveRegion="polite" style={{ marginTop: 12, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.bg, gap: 6 }}>
       <Text style={{ color: colors.ink, fontFamily: fonts.serif, fontSize: 22 }}>{detalle.nombre}</Text>
+      {alLeer ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={`${textosLectura(locale).leer} ${detalle.nombre}`} onPress={alLeer} style={[ui.button, { borderWidth: 1, borderColor: colors.accent, marginTop: 6 }]}>
+          <Text style={[ui.buttonText, { color: colors.accent }]}>{textosLectura(locale).leerCapitulo}</Text>
+        </Pressable>
+      ) : null}
       {detalle.nota ? <Text style={[ui.body, { color: colors.muted }]}>{detalle.nota}</Text> : null}
       {detalle.destinos.length > 1 ? <Text style={[ui.body, { color: colors.muted }]}>{t(locale, "bibleSeveral")}</Text> : null}
       {detalle.destinos.map((destino) => (
@@ -80,6 +86,7 @@ export default function BibleScreen() {
   const router = useRouter();
   const locale = library.settings.uiLocale;
   const idioma = locale === "en" ? "en" : "es";
+  const lecturasActivas = useLecturasActivas();
   const [consulta, setConsulta] = useState("");
   const [testamento, setTestamento] = useState<FiltroTestamento>("todos");
   const [abierto, setAbierto] = useState<string | null>(null);
@@ -157,7 +164,7 @@ export default function BibleScreen() {
                     {expandido ? (
                       <>
                         <Capitulos libro={libro} colors={colors} locale={locale} elegido={elegido} alElegir={setElegido} />
-                        {elegido != null ? <Detalle libro={libro} n={elegido} colors={colors} locale={locale} disponibles={disponibles} alEscuchar={() => router.push("/ahora")} /> : null}
+                        {elegido != null ? <Detalle libro={libro} n={elegido} colors={colors} locale={locale} disponibles={disponibles} alEscuchar={() => router.push("/ahora")} alLeer={lecturasActivas ? () => router.push({ pathname: "/leer", params: { libro: libro.id, capitulo: String(elegido) } }) : undefined} /> : null}
                       </>
                     ) : null}
                   </View>
