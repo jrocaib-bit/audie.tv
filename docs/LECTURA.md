@@ -1,6 +1,6 @@
 # Lectura bíblica y lecturas del día
 
-La web y la app piden el texto al servidor. El texto es el de Torres Amat, de dominio público, y sale de `content/texto/torres-amat`. Las citas de la misa salen de `content/lecturas` (ver su `FUENTE.md`). La interfaz llega en la fase 2: `/leer` muestra «Pronto».
+La web y la app piden el texto al servidor. El texto es el de Torres Amat, de dominio público, y sale de `content/texto/torres-amat`. Las citas de la misa salen de `content/lecturas` (ver su `FUENTE.md`).
 
 ## Interruptor y acceso
 
@@ -10,7 +10,7 @@ El permiso se mira por episodio. Un capítulo o una lectura que ocupa dos episod
 
 ## `GET /api/lecturas?fecha=AAAA-MM-DD&lang=es`
 
-Sin `fecha`, el día de hoy en España (Europe/Madrid). Responde 200 con celebración, color, ciclos y misas, también sin sesión. Cada lectura trae sus `opciones` con `referencia`, `audioId`, `episodios` y un `estado`:
+Sin `fecha`, el día de hoy en España (Europe/Madrid). Responde 200 con celebración, color, ciclos y misas, también sin sesión. `desde` y `hasta` marcan el rango de fechas con lecturas. Cada lectura trae sus `opciones` con `referencia`, `audioId`, `episodios` y un `estado`:
 
 | Estado | Significado |
 |---|---|
@@ -34,6 +34,32 @@ Cada versículo conserva el segundo `t` del máster de su `episodio`, si existe.
 
 ## Inglés
 
-`lang=en` traduce celebraciones, citas y motivos. No hay texto en inglés, y la respuesta lo dice con `idioma-sin-texto`.
+`lang=en` traduce celebraciones, citas y motivos. No hay texto en inglés, y la respuesta lo dice con `idioma-sin-texto`, antes de pedir cuenta o membresía.
 
-Los tipos y las funciones comunes están en `packages/domain/src/lectura.ts`.
+Los tipos están en `packages/domain/src/lectura.ts`. Lo que comparten las pantallas (fechas, misa inicial, rótulos, bloqueos, versículo que suena, capítulos vecinos y textos en español e inglés) está en `packages/domain/src/lectura-vista.ts`.
+
+## Pantallas
+
+| Qué | Web | App |
+|---|---|---|
+| Evangelio del día | Tarjeta en `/es` y `/en` | Primer bloque de Hoy |
+| Lecturas del día | `/[lang]/lecturas?fecha=AAAA-MM-DD` | `/lecturas?fecha=AAAA-MM-DD` |
+| Capítulos | `/leer?libro=gn&capitulo=1&lang=es` | `/leer?libro=gn&capitulo=1` |
+| Entrada desde Biblia | Modo «Leer» en la Biblia por capítulos | Botón «Leer el capítulo» |
+
+La tarjeta solo usa metadatos, sin versículos, y por eso se ve sin sesión. Los componentes están en `apps/web/src/components/lectura` y `apps/mobile/src/lecturas`.
+
+El tamaño de letra y el modo claro u oscuro son los del panel de texto del reproductor. Lo que se cambia en un sitio vale en el otro.
+
+El versículo se resalta solo si suena ese episodio y sus versículos traen `t`. Sin tiempos no se resalta nada.
+
+Con `TEXTO_BIBLICO_ACTIVO` apagado no hay tarjeta ni entradas para leer, `/[lang]/lecturas` responde 404 y `/leer` muestra «Pronto». La app lo sabe por el 404 de la API.
+
+## Copia sin conexión en la app
+
+`apps/mobile/src/lecturas/almacen.ts` guarda en el dispositivo los días y capítulos cargados y precarga los 7 días siguientes.
+
+- La copia pertenece a la cuenta que la descargó. Se borra al cerrar sesión o al cambiar de cuenta, y una respuesta que llega tarde de la cuenta anterior se descarta.
+- Caduca a los 30 días y guarda 80 elementos como máximo. Durante 10 minutos se usa sin volver a pedirla.
+- Sin red se muestra lo guardado con un aviso. Si no hay copia, la pantalla lo dice y ofrece reintentar.
+- El bundle de la app no lleva texto protegido.
