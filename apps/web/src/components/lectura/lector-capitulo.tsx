@@ -6,6 +6,7 @@ import {
   capituloPedido,
   capitulosVecinos,
   destinosDeCapitulo,
+  entradasDeAudio,
   estadoDeCapitulo,
   librosDelIndice,
   nombreDeCapitulo,
@@ -21,7 +22,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { usePreferenciasTexto } from "@/lib/texto/preferencias";
-import { Aviso, AvisoCuenta, ControlesTexto, EnlacesEscuchar, Versiculos, estiloLectura, useCarga, type IdiomaLectura } from "./piezas";
+import { Aviso, AvisoCuenta, ControlAudio, ControlesTexto, EnlacesEscuchar, Versiculos, estiloLectura, useCarga, type IdiomaLectura } from "./piezas";
 
 /** Lector de capítulos: `/es/biblia/leer?libro=gn&capitulo=1`. */
 export function LectorCapitulo({ lang }: { lang: IdiomaLectura }) {
@@ -36,6 +37,7 @@ export function LectorCapitulo({ lang }: { lang: IdiomaLectura }) {
   const navegado = useRef(false);
   const ficha = libro.capitulos.find((item) => item.n === capitulo);
   const destinos = ficha ? destinosDeCapitulo(ficha) : [];
+  const entradas = estado?.tipo === "listo" ? entradasDeAudio(destinos.map((destino) => destino.id), estado.capitulo.versiculos) : destinos;
   const nombre = referenciaCapitulo({ id: libro.id, nombre: libro.titulo[lang] }, capitulo, lang);
 
   const ir = (libroId: string, n: number) => {
@@ -109,7 +111,7 @@ export function LectorCapitulo({ lang }: { lang: IdiomaLectura }) {
         </div>
         {ficha?.unido ? <p className="lectura-suave mt-3 max-w-[62ch]">{ficha.unido.nota[lang]}</p> : null}
         <div className="mt-3 flex flex-wrap gap-2">
-          <EnlacesEscuchar episodios={destinos} abierto={estado?.tipo === "listo"} lang={lang} nombre={nombreDeCapitulo(libro, capitulo, lang)} />
+          <EnlacesEscuchar episodios={entradas} abierto={estado?.tipo === "listo"} lang={lang} nombre={nombreDeCapitulo(libro, capitulo, lang)} />
         </div>
 
         <div className="mt-6 min-h-[40vh]">
@@ -138,6 +140,7 @@ export function LectorCapitulo({ lang }: { lang: IdiomaLectura }) {
           {paso(siguiente, tx.capituloSiguiente, "siguiente")}
         </nav>
       </div>
+      <ControlAudio lang={lang} />
     </main>
   );
 }

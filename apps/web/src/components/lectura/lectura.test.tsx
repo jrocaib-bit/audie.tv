@@ -1,11 +1,12 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import axe from "axe-core";
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LecturasDelDia, VersiculoLectura } from "@audite/domain";
 
-const estado = vi.hoisted(() => ({ busqueda: "", avisar: new Set<() => void>(), player: { episodeId: null as string | null, status: "idle", globalTime: 0 } }));
+const estado = vi.hoisted(() => ({ busqueda: "", avisar: new Set<() => void>(), player: { episodeId: null as string | null, status: "idle", globalTime: 0 }, toggle: vi.fn(), playEpisode: vi.fn(), push: vi.fn() }));
 
 vi.mock("next/navigation", async () => {
   const { useSyncExternalStore } = await import("react");
@@ -14,11 +15,11 @@ vi.mock("next/navigation", async () => {
     notFound,
     redirect,
     usePathname: () => "/es/lecturas",
-    useRouter: () => ({ push: vi.fn() }),
+    useRouter: () => ({ push: estado.push }),
     useSearchParams: () => new URLSearchParams(useSyncExternalStore((f) => (estado.avisar.add(f), () => estado.avisar.delete(f)), () => estado.busqueda, () => estado.busqueda)),
   };
 });
-vi.mock("@/components/library", () => ({ useLibrary: () => ({ player: estado.player, settings: { uiLocale: "es" }, catalog: { episodes: [{ id: "gn-01" }, { id: "mc-02" }] } }) }));
+vi.mock("@/components/library", () => ({ useLibrary: () => ({ player: estado.player, toggle: estado.toggle, playEpisode: estado.playEpisode, settings: { uiLocale: "es" }, catalog: { episodes: [{ id: "gn-01", tituloCorto: { es: "En el principio", en: "In the beginning" } }, { id: "mc-02" }, { id: "lc-02" }, { id: "ex-01" }] } }) }));
 
 import Biblia from "@/app/[lang]/biblia/page";
 import Portada from "@/app/[lang]/page";
@@ -29,6 +30,7 @@ import { GET as capituloGET } from "@/app/api/biblia/[libro]/[capitulo]/route";
 import { GET as lecturasGET } from "@/app/api/lecturas/route";
 import { evangelioDeHoy } from "@/lib/lecturas/hoy";
 import { LectorCapitulo } from "./lector-capitulo";
+import { SelectorIdioma, rutaEnIdioma } from "@/components/selector-idioma";
 import { LecturasDia } from "./lecturas-dia";
 import { Versiculos } from "./piezas";
 
@@ -44,6 +46,7 @@ function ir(busqueda: string) {
 beforeEach(() => {
   caida = false;
   estado.busqueda = "";
+  for (const f of [estado.toggle, estado.playEpisode, estado.push]) f.mockClear();
   estado.player = { episodeId: null, status: "idle", globalTime: 0 };
   localStorage.clear();
   vi.stubEnv("TEXTO_BIBLICO_ACTIVO", "1");
@@ -283,6 +286,96 @@ describe("versículo que suena", () => {
     rerender(<Versiculos versiculos={versiculos} audio={null} lang="es" tamano={2} />);
     expect(actual()).toBeNull();
   });
+});
+
+describe("escuchar desde el pasaje", () => {
+  it("con tiempos lleva el segundo del primer versículo y sin tiempos no lo inventa", async () => {
+    mock("premium");
+    const { container, unmount } = await abrirDia("2026-12-27");
+    const lucas = JSON.parse(readFileSync("content/texto/torres-amat/es/lc-02.json", "utf8")) as { versiculos: { ref: string; t: number }[] };
+    const t = Math.floor(lucas.versiculos.find((item) => item.ref === "2,22")!.t);
+    expect(t).toBeGreaterThan(0);
+    expect(container.querySelector('[data-lectura="evangelio"] a')?.getAttribute("href")).toBe(`/ahora?e=lc-02&t=${t}`);
+    unmount();
+    ir("libro=ex&capitulo=3");
+    render(<LectorCapitulo lang="es" />);
+    await waitFor(() => expect(screen.getByTestId("versiculos")).toBeTruthy());
+    expect(screen.getByRole("link", { name: /^Escuchar el episodio/ }).getAttribute("href")).toMatch(/^\/ahora\?e=ex-01&t=[1-9]\d+$/);
+    act(() => ir("libro=gn&capitulo=1"));
+    await waitFor(() => expect(screen.getByTestId("versiculos").textContent).toContain("En el principio"));
+    expect(screen.getByRole("link", { name: /^Escuchar el episodio/ }).getAttribute("href")).toBe("/ahora?e=gn-01");
+  }, 20000);
+});
+
+describe("control de audio", () => {
+  it("sin nada cargado no aparece, y con un episodio lo pausa y lo reanuda", async () => {
+    mock("premium");
+    const { unmount } = await abrirDia(HOY);
+    expect(screen.queryByRole("group", { name: "Audio" })).toBeNull();
+    unmount();
+    estado.player = { episodeId: "gn-01", status: "playing", globalTime: 25 };
+    ir("libro=ex&capitulo=1");
+    const vista = render(<LectorCapitulo lang="es" />);
+    fireEvent.click(screen.getByRole("button", { name: "Pausar: En el principio" }));
+    expect(estado.toggle).toHaveBeenCalledTimes(1);
+    for (const status of ["paused", "ended"]) {
+      estado.player = { episodeId: "gn-01", status, globalTime: 25 };
+      vista.rerender(<LectorCapitulo lang="es" />);
+      expect(screen.queryByRole("button", { name: /^Pausar/ })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Reanudar: En el principio" }));
+    }
+    expect(estado.toggle).toHaveBeenCalledTimes(3);
+    // Tras un fallo se vuelve a cargar.
+    estado.player = { episodeId: "gn-01", status: "error", globalTime: 25 };
+    vista.rerender(<LectorCapitulo lang="es" />);
+    fireEvent.click(screen.getByRole("button", { name: "Reanudar: En el principio" }));
+    expect(estado.playEpisode).toHaveBeenCalledWith("gn-01");
+    expect(await violaciones(vista.container)).toEqual([]);
+    vista.unmount();
+    render(<LecturasDia lang="en" hoy={HOY} rango={RANGO} />);
+    expect(screen.getByRole("button", { name: "Resume: In the beginning" })).toBeTruthy();
+  }, 20000);
+});
+
+describe("cambio de idioma", () => {
+  it("lleva el capítulo o la fecha al leer, y en el resto de páginas solo la página", () => {
+    expect(rutaEnIdioma("en", "/es/biblia/leer", "?libro=ex&capitulo=1")).toBe("/en/biblia/leer?libro=ex&capitulo=1");
+    expect(rutaEnIdioma("es", "/en/lecturas", "?fecha=2027-02-10")).toBe("/es/lecturas?fecha=2027-02-10");
+    expect(rutaEnIdioma("en", "/es/lecturas", "")).toBe("/en/lecturas");
+    expect(rutaEnIdioma("en", "/es", "?utm_source=x")).toBe("/en");
+    expect(rutaEnIdioma("en", "/es/biblia", "?q=1")).toBe("/en/biblia");
+    expect(rutaEnIdioma("fr", "/es/catalogo/gn-01", "?q=1")).toBe("/fr/catalogo/gn-01");
+  });
+
+  it("usa la dirección de ahora, también si cambió con pushState después de pintar el selector", () => {
+    vi.mocked(window.history.pushState).mockRestore();
+    window.history.replaceState(null, "", "/es/biblia/leer?libro=gn&capitulo=50");
+    render(<SelectorIdioma lang="es" />);
+    window.history.pushState(null, "", "?libro=ex&capitulo=1");
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "en" } });
+    expect(estado.push).toHaveBeenCalledWith("/en/biblia/leer?libro=ex&capitulo=1");
+  });
+});
+
+describe("índice de lecturas que no cabe", () => {
+  it("enseña la flecha del lado en el que quedan pestañas y al tocarla mueve la fila", async () => {
+    mock("premium");
+    const { container } = await abrirDia("2027-03-27");
+    const fila = container.querySelector<HTMLElement>(".lectura-fila")!;
+    const visibles = () => [...container.querySelectorAll<HTMLElement>(".lectura-mas:not([hidden])")].map((b) => b.dataset.lado);
+    expect(visibles()).toEqual([]);
+    Object.defineProperties(fila, { clientWidth: { value: 360 }, scrollWidth: { value: 1600 } });
+    const en = (x: number) => { Object.defineProperty(fila, "scrollLeft", { value: x, configurable: true }); fireEvent.scroll(fila); return visibles(); };
+    expect(en(0)).toEqual(["despues"]);
+    expect(en(600)).toEqual(["antes", "despues"]);
+    fila.scrollBy = vi.fn() as never;
+    fireEvent.click(container.querySelector('.lectura-mas[data-lado="antes"]')!);
+    expect(fila.scrollBy).toHaveBeenCalledWith({ left: -216, behavior: "auto" });
+    expect(en(1240)).toEqual(["antes"]);
+    // Las flechas no estorban a quien va con teclado.
+    expect(within(screen.getByRole("navigation", { name: "Lecturas de esta misa" })).getAllByRole("button")).toHaveLength(17);
+    expect(await violaciones(container)).toEqual([]);
+  }, 20000);
 });
 
 describe("accesos y función apagada", () => {

@@ -7,7 +7,7 @@ import type { IndiceBiblia, LibroIndice } from "./indice-biblia";
 import { librosDelIndice, nombreDeCapitulo } from "./indice-biblia";
 import { fechaLecturaValida, type CapituloLectura, type LecturaServida, type LecturasDelDia, type MisaServida, type OpcionServida, type TipoLectura, type VersiculoLectura } from "./lectura";
 import type { ColorLiturgico } from "./liturgia";
-import { estaSincronizado, marcasDeTiempo, versiculoActual } from "./texto-panel";
+import { estaSincronizado, marcasDeTiempo, tiempoValido, versiculoActual } from "./texto-panel";
 
 type Idioma = "es" | "en";
 export type RangoFechas = { desde: string; hasta: string };
@@ -260,6 +260,17 @@ export function versiculoQueSuena(texto: Pick<CapituloLectura, "versiculos" | "a
   return local < 0 ? -1 : (propios[local]?.indice ?? -1);
 }
 
+/**
+ * Por dónde se empieza a escuchar un pasaje en cada uno de sus episodios: el segundo de su primer versículo.
+ * Sin ese tiempo no hay `segundo` y se empieza por el principio: entrar en el segundo versículo se saltaría el primero.
+ */
+export function entradasDeAudio(episodios: readonly string[], versiculos: readonly Pick<VersiculoLectura, "episodio" | "t">[] | undefined): { id: string; segundo?: number }[] {
+  return episodios.map((id) => {
+    const t = versiculos?.find((versiculo) => versiculo.episodio === id)?.t;
+    return tiempoValido(t) ? { id, segundo: t } : { id };
+  });
+}
+
 // ---- Capítulos ----------------------------------------------------------------------------
 
 /** Dirección del lector de capítulos en la web pública. */
@@ -414,6 +425,9 @@ const TEXTOS_ES = {
   escucharParte: (n: number, total: number) => `Escuchar, parte ${n} de ${total}`,
   escucharEpisodio: "Escuchar el episodio",
   enPreparacion: "El audio de este episodio está en preparación.",
+  audio: "Audio",
+  pausar: "Pausar",
+  reanudar: "Reanudar",
   leer: "Leer",
   leerCapitulo: "Leer el capítulo",
   modoBiblia: "Al elegir un capítulo",
@@ -477,6 +491,9 @@ const TEXTOS_EN: TextosLectura = {
   escucharParte: (n, total) => `Listen, part ${n} of ${total}`,
   escucharEpisodio: "Listen to the episode",
   enPreparacion: "The audio of this episode is on its way.",
+  audio: "Audio",
+  pausar: "Pause",
+  reanudar: "Resume",
   leer: "Read",
   leerCapitulo: "Read the chapter",
   modoBiblia: "When you pick a chapter",

@@ -6,6 +6,7 @@ import {
   dentroDeRango,
   diaCorto,
   elegirOpcion,
+  entradasDeAudio,
   estadoDeDia,
   fechaLarga,
   fechaPedida,
@@ -30,10 +31,10 @@ import {
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { usePreferenciasTexto } from "@/lib/texto/preferencias";
 import { Calendario } from "./calendario";
-import { Aviso, AvisoCuenta, ControlesTexto, EnlacesEscuchar, PuntoColor, Versiculos, estiloLectura, useCarga, type IdiomaLectura } from "./piezas";
+import { Aviso, AvisoCuenta, ControlAudio, ControlesTexto, EnlacesEscuchar, PuntoColor, Versiculos, estiloLectura, useCarga, type IdiomaLectura } from "./piezas";
 
 const idSeccion = (i: number) => `lectura-${i + 1}`;
 
@@ -121,6 +122,7 @@ export function LecturasDia({ lang, hoy, rango }: { lang: IdiomaLectura; hoy: st
         ) : null}
         {estado?.tipo === "listo" ? <Dia key={`dia-${estado.dia.fecha}`} dia={estado.dia} lang={lang} tamano={tamano} onReintentar={reintentar} /> : null}
       </div>
+      <ControlAudio lang={lang} />
     </main>
   );
 }
@@ -136,6 +138,7 @@ function Dia({ dia, lang, tamano, onReintentar }: { dia: LecturasDelDia; lang: I
   const lecturas = vacia ? [] : (misa?.lecturas ?? []);
   const rotulos = rotulosDelIndice(lecturas, lang);
   const visible = useLecturaVisible(`${dia.fecha}.${misaId}`, lecturas.length);
+  const { fila, lados, medir, mover } = useFila(rotulos.join("|"));
   const bloqueo = misa ? bloqueoDeMisa(misa) : null;
   const hayTexto = lecturas.some((lectura) => lectura.opciones.some((opcion) => opcion.versiculos));
   const sinIdioma = lang === "en" && !hayTexto && lecturas.some((lectura) => lectura.opciones.some((opcion) => opcion.motivo?.codigo === "idioma-sin-texto"));
@@ -166,12 +169,18 @@ function Dia({ dia, lang, tamano, onReintentar }: { dia: LecturasDelDia; lang: I
       {sinIdioma ? <p className="mt-4"><Link className="lectura-boton" href={`/es/lecturas?fecha=${dia.fecha}`}>{tx.leerEnEspanol}</Link></p> : null}
 
       {vacia ? <p className="mt-6 max-w-[62ch] text-lg" data-estado="no-disponible">{vacia}</p> : null}
-      {lecturas.length > 0 ? <nav aria-label={tx.indice} className="lectura-indice -mx-4 mt-2 px-4 md:-mx-8 md:mt-3 md:px-8">
-        <div className="lectura-fila">
+      {lecturas.length > 0 ? <nav aria-label={tx.indice} className="lectura-indice -mx-4 mt-2 md:-mx-8 md:mt-3">
+        <div ref={fila} className="lectura-fila" onScroll={medir}>
           {rotulos.map((rotulo, i) => (
             <button key={`${rotulo}-${i}`} type="button" className="lectura-boton" aria-current={i === visible ? "true" : undefined} onClick={() => irALectura(i)}>{rotulo}</button>
           ))}
         </div>
+        {/* Para el ratón y el dedo. Con teclado o lector de pantalla las pestañas ya se recorren una a una. */}
+        {(["antes", "despues"] as const).map((lado) => (
+          <button key={lado} type="button" tabIndex={-1} aria-hidden="true" className="lectura-mas" data-lado={lado} hidden={!lados[lado]} onClick={() => mover(lado)}>
+            {lado === "antes" ? <ChevronLeft className="size-5" strokeWidth={1.75} /> : <ChevronRight className="size-5" strokeWidth={1.75} />}
+          </button>
+        ))}
       </nav> : null}
 
       {lecturas.map((lectura, i) => (
@@ -222,12 +231,38 @@ function Lectura({ lectura, indice, elegida, lang, tamano, onElegir, anterior, s
         <p className="lectura-suave mt-3" data-estado={opcion?.estado ?? lectura.estado}>{opcion?.estado === "bloqueada" ? tx.bloqueada : (motivo?.texto ?? tx.noDisponible)}</p>
       )}
       <div className="mt-6 flex flex-wrap items-center gap-2">
-        {opcion ? <EnlacesEscuchar episodios={opcion.episodios.map((id) => ({ id }))} abierto={Boolean(opcion.versiculos)} lang={lang} nombre={opcion.referencia} /> : null}
+        {opcion ? <EnlacesEscuchar episodios={entradasDeAudio(opcion.episodios, opcion.versiculos)} abierto={Boolean(opcion.versiculos)} lang={lang} nombre={opcion.referencia} /> : null}
         {anterior ? <button type="button" className="lectura-boton" aria-label={`${tx.lecturaAnterior}: ${anterior}`} onClick={() => irALectura(indice - 1)}>← {anterior}</button> : null}
         {siguiente ? <button type="button" className="lectura-boton" aria-label={`${tx.lecturaSiguiente}: ${siguiente}`} onClick={() => irALectura(indice + 1)}>{siguiente} →</button> : null}
       </div>
     </section>
   );
+}
+
+/** Hacia dónde queda índice por ver, para enseñar la flecha de ese lado. `clave` cambia cuando cambian las pestañas. */
+function useFila(clave: string) {
+  const fila = useRef<HTMLDivElement>(null);
+  const [lados, setLados] = useState({ antes: false, despues: false });
+  const medir = useCallback(() => {
+    const caja = fila.current;
+    if (!caja) return;
+    const antes = caja.scrollLeft > 4;
+    const despues = caja.scrollLeft + caja.clientWidth < caja.scrollWidth - 4;
+    setLados((previos) => (previos.antes === antes && previos.despues === despues ? previos : { antes, despues }));
+  }, []);
+  useEffect(() => {
+    if (!fila.current || typeof ResizeObserver === "undefined") return;
+    // Avisa también al empezar a observar, así que hace la primera medida.
+    const observador = new ResizeObserver(medir);
+    observador.observe(fila.current);
+    for (const pestana of fila.current.children) observador.observe(pestana);
+    return () => observador.disconnect();
+  }, [clave, medir]);
+  const mover = (lado: "antes" | "despues") => {
+    const caja = fila.current;
+    caja?.scrollBy({ left: caja.clientWidth * (lado === "antes" ? -0.6 : 0.6), behavior: sinMovimiento() ? "auto" : "smooth" });
+  };
+  return { fila, lados, medir, mover };
 }
 
 /** Lectura que se está viendo, para marcarla en el índice. */

@@ -24,6 +24,16 @@ export function etiquetaIdioma(idioma: (typeof IDIOMAS)[number], ui: string): st
   return `${NOMBRES[idioma]} · ${ui === "en" ? "Coming soon" : "Próximamente"}`;
 }
 
+/**
+ * La misma página en otro idioma. En las lecturas y en el lector de capítulos lleva también la fecha o el capítulo,
+ * que viven en la búsqueda de la dirección.
+ */
+export function rutaEnIdioma(idioma: string, pathname: string, busqueda: string): string {
+  const resto = pathname.replace(/^\/(es|en|it|pt|fr|de|zh)(?=\/|$)/, "");
+  const leyendo = /^\/(lecturas|biblia\/leer)\/?$/.test(resto);
+  return `/${idioma}${resto}${leyendo ? busqueda : ""}`;
+}
+
 export function SelectorIdioma({ lang, claro = false }: { lang: string; claro?: boolean }) {
   const router = useRouter();
   const actual = esIdioma(lang) ? lang : "es";
@@ -39,8 +49,8 @@ export function SelectorIdioma({ lang, claro = false }: { lang: string; claro?: 
           if (!esIdioma(idioma)) return;
           document.cookie = `audite.idioma=${idioma}; Path=/; Max-Age=31536000; SameSite=Lax`;
           localStorage.setItem("audite.idioma", idioma);
-          const resto = window.location.pathname.replace(/^\/(es|en|it|pt|fr|de|zh)/, "") || "";
-          router.push(`/${idioma}${resto}`);
+          // Se lee la dirección real: al leer se cambia con pushState, sin pasar por el router.
+          router.push(rutaEnIdioma(idioma, window.location.pathname, window.location.search));
         }}
       >
         {IDIOMAS.map((idioma) => (

@@ -7,6 +7,16 @@
   position: relative;
 }
 
+/* Con el control de audio, lo que se enfoca no queda detrás de su franja. */
+:root:has(.lectura-audio) {
+  scroll-padding-bottom: 3.5rem;
+}
+
+/* La barra del catálogo flota en el mismo sitio y lleva al mismo reproductor. */
+:root:has(.lectura-audio) .barra-fija {
+  display: none;
+}
+
 /* En los móviles estrechos la cabecera se partía en dos filas y empujaba el texto fuera de la primera pantalla. */
 @media (max-width: 430px) {
   :root:has(.lectura) .cabecera-interior {
@@ -134,9 +144,15 @@
   gap: 0.5rem;
   overflow-x: auto;
   scrollbar-width: none;
-  /* Deja sitio al contorno del foco. */
-  padding: 4px;
-  margin: -4px;
+  /* Llega a los dos bordes y deja sitio al contorno del foco. La pestaña enfocada para fuera de las flechas. */
+  padding: 4px 1rem;
+  scroll-padding-inline: 4rem;
+}
+
+@media (min-width: 768px) {
+  .lectura-fila {
+    padding-inline: 2rem;
+  }
 }
 
 .lectura-fila > * {
@@ -145,6 +161,33 @@
 
 .lectura-fila::-webkit-scrollbar {
   display: none;
+}
+
+/* Hay más lecturas hacia este lado: la fila se desvanece bajo una flecha que la mueve. */
+.lectura-mas {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  width: 4rem;
+  align-items: center;
+  padding: 0 0.5rem;
+  color: var(--l-numero);
+}
+
+.lectura-mas[hidden] {
+  display: none;
+}
+
+.lectura-mas[data-lado="antes"] {
+  left: 0;
+  background: linear-gradient(to left, transparent, var(--l-fondo) 55%);
+}
+
+.lectura-mas[data-lado="despues"] {
+  right: 0;
+  justify-content: flex-end;
+  background: linear-gradient(to right, transparent, var(--l-fondo) 55%);
 }
 
 /* La lectura elegida para justo debajo del índice, sin enseñar el final de la anterior. */
@@ -165,6 +208,21 @@
 
 .lectura-seccion {
   scroll-margin-top: calc(var(--l-indice) - 1px);
+}
+
+/* Audio cargado en el reproductor. Franja opaca en el borde de abajo: el texto pasa por detrás y nunca asoma a medias. */
+.lectura-audio {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  border-top: 1px solid var(--l-borde);
+  background: var(--l-fondo);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.lectura-audio .lectura-boton {
+  border-color: transparent;
+  color: var(--l-numero);
 }
 
 /* Cuerpo del texto. Serif de libro, medida de unos 62 caracteres e interlineado amplio. */

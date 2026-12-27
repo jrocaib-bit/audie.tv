@@ -5,6 +5,7 @@ import {
   PALETA_TEXTO,
   TAMANOS_TEXTO,
   corteAntes,
+  nombreCorto,
   textosLectura,
   textosPanel,
   versiculoQueSuena,
@@ -13,7 +14,7 @@ import {
   type ModoTexto,
   type VersiculoLectura,
 } from "@audite/domain";
-import { Headphones, Moon, Sun } from "lucide-react";
+import { Headphones, Moon, Pause, Play, Sun } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { useLibrary } from "@/components/library";
@@ -89,6 +90,31 @@ export function Versiculos({ versiculos, audio, lang, tamano }: { versiculos: re
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/**
+ * Pausa y reanuda el episodio cargado en el reproductor sin salir de la lectura. Sin nada cargado no ocupa sitio.
+ * Es la última pieza de la página: se queda pegada al borde de abajo en su propia franja y, al final, va detrás del texto.
+ */
+export function ControlAudio({ lang }: { lang: IdiomaLectura }) {
+  const { catalog, player, toggle, playEpisode } = useLibrary();
+  const tx = textosLectura(lang);
+  const episodio = player.status === "idle" ? undefined : catalog.episodes.find((item) => item.id === player.episodeId);
+  if (!episodio) return null;
+  const suena = player.status === "playing";
+  const nombre = nombreCorto(episodio, lang);
+  const Dibujo = suena ? Pause : Play;
+  return (
+    <div role="group" aria-label={tx.audio} data-control-audio={player.status} className="lectura-audio">
+      <div className="mx-auto flex w-full max-w-3xl items-center gap-1 px-2 md:px-6">
+        {/* Tras un fallo, reanudar no basta: hay que volver a cargar el episodio. */}
+        <button type="button" className="lectura-boton lectura-redondo" aria-label={`${suena ? tx.pausar : tx.reanudar}: ${nombre}`} onClick={() => (player.status === "error" ? playEpisode(episodio.id) : toggle())}>
+          <Dibujo aria-hidden="true" className="size-5" strokeWidth={1.5} />
+        </button>
+        <p className="min-w-0 truncate text-[0.9375rem]">{nombre}</p>
+      </div>
     </div>
   );
 }

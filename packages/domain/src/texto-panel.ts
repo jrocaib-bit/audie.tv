@@ -37,7 +37,7 @@ export function idTextoValido(id: unknown): id is string {
   return typeof id === "string" && ID_TEXTO.test(id);
 }
 
-function tiempoValido(t: unknown): t is number {
+export function tiempoValido(t: unknown): t is number {
   return typeof t === "number" && Number.isFinite(t) && t >= 0;
 }
 

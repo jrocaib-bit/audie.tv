@@ -11,6 +11,7 @@ import {
   corteAntes,
   dentroDeRango,
   elegirOpcion,
+  entradasDeAudio,
   estadoDeCapitulo,
   estadoDeDia,
   evangelioDelDia,
@@ -158,6 +159,15 @@ describe("versículos", () => {
     expect(versiculoQueSuena(con, { id: "gn-01", segundo: 25 })).toBe(1);
     expect(versiculoQueSuena(con, { id: "gn-02", segundo: 25 })).toBe(2);
     expect(versiculoQueSuena(con, { id: "ex-01", segundo: 25 })).toBe(-1);
+  });
+
+  it("cada episodio se escucha desde el primer versículo que lleva del pasaje, o desde el principio sin tiempos", () => {
+    const pasaje = [versiculo(3, "22", "1jn-01", 310.4), versiculo(3, "23", "1jn-01", 318), versiculo(4, "1", "1jn-02", 0)];
+    expect(entradasDeAudio(["1jn-01", "1jn-02"], pasaje)).toEqual([{ id: "1jn-01", segundo: 310.4 }, { id: "1jn-02", segundo: 0 }]);
+    // Si solo falta el tiempo del primero, no se entra por el segundo.
+    expect(entradasDeAudio(["gn-01"], [versiculo(1, "1"), versiculo(1, "2", "gn-01", 20)])).toEqual([{ id: "gn-01" }]);
+    // Texto cerrado o sin cargar.
+    expect(entradasDeAudio(["gn-01"], undefined)).toEqual([{ id: "gn-01" }]);
   });
 
   it("el audio propio de la lectura trae sus tiempos", () => {
