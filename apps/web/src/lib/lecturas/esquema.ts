@@ -28,7 +28,11 @@ const opcion = z
   .strict()
   .refine((item) => (item.estado === "texto" ? Boolean(item.tramos && item.episodios) : Boolean(item.motivo) && !item.tramos), "estado y tramos no casan");
 
-const lectura = z.object({ id: z.string().min(1), tipo, estado, motivo: z.string().optional(), opciones: z.array(opcion) }).strict();
+/** `oculta`: no hay pasaje bíblico que enseñar (aclamación que es una fórmula litúrgica). El servidor no la envía. */
+const lectura = z
+  .object({ id: z.string().min(1), tipo, estado, motivo: z.string().optional(), oculta: z.literal(true).optional(), opciones: z.array(opcion) })
+  .strict()
+  .refine((item) => (item.oculta ? item.tipo === "aclamacion" && item.opciones.length === 0 && Boolean(item.motivo) : item.opciones.length > 0 || Boolean(item.motivo)), "lectura sin opciones ni motivo, u oculta con citas");
 
 const misa = z
   .object({
@@ -86,6 +90,8 @@ export const esquemaCapitulos = z
           nombre: bilingue,
           capitulos: z.record(z.string(), z.array(episodio).min(1)),
           sinTexto: z.record(z.string(), z.string()).optional(),
+          /** Aclaración que se lee junto al capítulo. */
+          notas: z.record(z.string(), bilingue).optional(),
         })
         .strict(),
     ),

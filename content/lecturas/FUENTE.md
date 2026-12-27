@@ -5,7 +5,7 @@ Referencias del 27 de diciembre de 2026 al 31 de diciembre de 2027 para España.
 ## Ficheros
 
 - `2027.json`: por día, celebración, rango, tiempo, color y ciclos. Dentro, cada misa con sus lecturas en orden, sus alternativas y sus formas breves. Cada opción lleva la cita original, la cita en español y en inglés, un id de audio y los versículos de Torres Amat que le tocan (`tramos`).
-- `capitulos.json`: por libro y capítulo, los episodios que llevan sus versículos, o el motivo por el que no hay texto.
+- `capitulos.json`: por libro y capítulo, los episodios que llevan sus versículos, o el motivo por el que no hay texto. `notas` guarda la aclaración de los capítulos completados que se numeran de otra forma que en las biblias actuales (Éxodo 40, Tobías 9 a 11 y Judit 7 a 16) y la de Ester 5.
 - `licencias/`: textos completos de las licencias.
 
 ## Fuentes y licencias
@@ -20,6 +20,28 @@ Cambios sobre LitCal, como pide su licencia: las citas se reescriben en la forma
 
 El calendario litúrgico de la Conferencia Episcopal Española se usó solo para comprobar. Ni sus textos ni sus citas están aquí.
 
+## Citas y fechas complementarias
+
+Lo que LitCal y romcal no traen se tomó de páginas públicas: solo la cita bíblica o el dato de calendario, sin textos, antífonas, respuestas ni títulos. Consultadas el 27 de diciembre de 2026. La lista cita a cita, con la dirección exacta de cada página, está fuera del repositorio, en `09_app_web/trabajo/lecturas/fuentes-complementarias.md`.
+
+| Página | Para qué |
+|---|---|
+| misalcatolico.com/leccionario | Citas del leccionario español: días propios, fiestas y aclamaciones |
+| oracionyliturgia.archimadrid.org | Contraste con lo leído en Madrid de 2020 a 2026 |
+| dominicos.org, evangeli.net y santaclaradeestella.es | Contraste de los cinco días propios de España |
+| catholic-resources.org | Tabla de citas del leccionario romano: salmos y aclamaciones de las memorias |
+| vatican.va y press.vatican.va | San John Henry Newman |
+| bible.usccb.org | San Beda y las estrofas de Tobías 13 |
+| gcatholic.org | Calendario de España de 2027, comparado en los 365 días |
+
+**Días propios de España.** San Isidoro (26 de abril), Santiago (25 de julio), Témporas (5 de octubre), el Pilar (12 de octubre) y santa Teresa de Jesús (15 de octubre). Donde las páginas no coinciden se siguió el leccionario español:
+
+- San Isidoro: Mt 5,13-16. Madrid da 13-19.
+- Témporas: aclamación Jn 10,27. Dos páginas dan Mc 1,15, del leccionario anterior.
+- Pilar: aclamación Sal 40 (39),3d.4a. Madrid da Lc 11,28 desde 2024.
+
+**Calendario.** San Ildefonso (23 de enero) es memoria obligatoria. San Bonifacio (5 de junio) no se celebra en 2027 porque coincide con el Inmaculado Corazón de María. Se añaden como memorias libres Nuestra Señora de la Merced (24 de septiembre), santa Faustina (8 de octubre) y santa Ángela de la Cruz (5 de noviembre). San John Henry Newman (9 de octubre) se mantiene: está en el calendario general, aunque el de la CEE no lo menciona.
+
 ## Decisiones
 
 - **Numeración.** La cita conserva la del leccionario. El salmo lleva además el número de la Vulgata cuando cambia: «Salmo 128 (127)». Si Torres Amat numera esos versículos de otra forma, la opción lleva `numeracionDistinta`.
@@ -28,6 +50,8 @@ El calendario litúrgico de la Conferencia Episcopal Española se usó solo para
 - **Memorias.** La misa principal lleva las lecturas de la feria. Las del santo van en una misa alternativa. Si la memoria tiene lecturas propias obligatorias, sustituyen a las de la feria y constan en `propias`.
 - **Sumo y Eterno Sacerdote (20 de mayo).** LitCal da Jeremías y, como segunda lectura, Hebreos. En España se elige una de las dos, y así consta.
 - **Salmos del 8 y 9 de enero.** LitCal los da incompletos. Se toma el de la feria idéntica de después de Epifanía y el día lleva la nota `salmo-ferial`.
+- **Vigilia Pascual de 2027.** Es del ciclo B y su evangelio es Mc 16,1-7. No se ofrece Mt 28,1-10: es el del ciclo A y ninguna fuente dice que en el B se pueda elegir. El calendario de la CEE imprime Mateo, pero remite al leccionario B, que solo trae Marcos.
+- **Aclamaciones que no son de la Biblia.** Si el leccionario trae una fórmula litúrgica sin cita, no se copia. La lectura queda en los datos con `oculta: true` y la API no la envía, así que ninguna pantalla enseña una pestaña vacía. El generador falla si aparece una aclamación sin cita que no se haya comprobado.
 - **Ciclo ferial.** Impar hasta el 27 de noviembre de 2027 y par desde el Adviento.
 
 ## Motivos
@@ -36,21 +60,16 @@ Los `motivos` y las `notas` son frases para leer en pantalla. Este es su detalle
 
 | Código | Qué pasa |
 |---|---|
-| `salmo-sin-versiculos` | LitCal da el salmo sin versículos |
-| `episodio-sin-texto` | No hay texto de Torres Amat revisado para ese capítulo |
-| `mapeo-no-seguro` | No hay correspondencia segura entre la cita y Torres Amat |
-| `lecturas-propias-espana` | Las lecturas propias de España no están en una fuente con licencia abierta |
-| `sin-cita-biblica` | LitCal no da cita bíblica para la aclamación. Suele ser una frase litúrgica |
+| `formula-liturgica` | La aclamación es una fórmula sin cita bíblica. Va con `oculta` |
+| `aclamacion-en-salmo` | En la Vigilia Pascual el salmo 118 con aleluya hace de aclamación. Va con `oculta` |
 | `salmo-unido` | Torres Amat une el salmo 10 al 9 |
 | Nota `sacerdote-espana` | La segunda opción es la lectura de Hebreos que LitCal da para esa fiesta |
 | Nota `salmo-ferial` | LitCal da incompleto el salmo y se toma el de la feria idéntica de después de Epifanía |
 
 ## Qué falta
 
-- San Isidoro (26 de abril), Santiago (25 de julio), las Témporas de acción de gracias y de petición (5 de octubre), el Pilar (12 de octubre) y santa Teresa de Jesús (15 de octubre) tienen lecturas propias en España que no están en estas fuentes. Constan como no disponibles, sin poner otras en su lugar.
-- Algunos salmos llegan sin versículos («Psalm 117»). Constan como referencia incompleta.
-- Éxodo 40 y otros capítulos no tienen texto de Torres Amat revisado. Ver `content/texto/torres-amat/FUENTE.md`.
+Nada que tenga cita bíblica: todas las lecturas del rango tienen texto. No están las antífonas, las respuestas de los salmos ni las aclamaciones que son fórmulas, porque tienen derechos.
 
 ## Regenerar
 
-El generador vive fuera del repositorio, en `09_app_web/trabajo/lecturas/generar_lecturas.py`. Dos ejecuciones dan los mismos ficheros. No edites los JSON a mano.
+El generador vive fuera del repositorio, en `09_app_web/trabajo/lecturas/generar_lecturas.py`. Las citas complementarias están en `complementarias.py`, cada una con sus páginas. Dos ejecuciones dan los mismos ficheros. No edites los JSON a mano.

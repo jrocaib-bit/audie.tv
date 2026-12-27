@@ -1,4 +1,4 @@
-/** Datos de `content/lecturas` contra el texto de Torres Amat del repositorio. Las citas esperadas son de LitCal. */
+/** Datos de `content/lecturas` contra el texto de Torres Amat del repositorio. Las citas esperadas son de LitCal y de las fuentes de FUENTE.md. */
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { salmoVulgata, versiculosDeTramos, type VersiculoPanel } from "@audite/domain";
@@ -52,7 +52,7 @@ describe("cobertura del calendario", () => {
         expect(tipos, `${item.fecha} ${una.id}`).toEqual(orden.filter((tipo) => (tipos as string[]).includes(tipo)));
         for (const tipo of ["primera", "salmo", "aclamacion", "evangelio"]) expect(tipos as string[], `${item.fecha} ${una.id}`).toContain(tipo);
       }
-      if (domingo(item.fecha) && !item.misas[0]?.lecturas.some((l) => l.motivo === "lecturas-propias-espana")) {
+      if (domingo(item.fecha)) {
         expect(item.misas[0]?.lecturas.map((l) => l.tipo), item.fecha).toContain("segunda");
       }
     }
@@ -90,11 +90,19 @@ describe("España", () => {
     }
   });
 
-  it("los cinco días propios de España sin fuente quedan no disponibles, sin citas de la feria ni del calendario general", () => {
-    for (const fecha of ["2027-04-26", "2027-07-25", "2027-10-05", "2027-10-12", "2027-10-15"]) {
+  it("los cinco días propios de España llevan sus lecturas, no las de la feria ni las del calendario general", () => {
+    const esperado: [string, string[]][] = [
+      ["2027-04-26", ["primera: 1 Cor 2,1-10", "salmo: Salmo 119 (118),99-100.101-102.103-104", "aclamacion: Mt 5,16", "evangelio: Mt 5,13-16"]],
+      ["2027-07-25", ["primera: Hch 4,33; 5,12.27-33; 12,2", "salmo: Salmo 67 (66),2-3.5.7-8", "segunda: 2 Cor 4,7-15", "aclamacion: formula-liturgica", "evangelio: Mt 20,20-28"]],
+      ["2027-10-05", ["primera: Dt 8,7-18", "salmo: 1 Cr 29,10bc.11abc.11d-12a.12bcd", "segunda: 2 Cor 5,17-21", "aclamacion: Jn 10,27", "evangelio: Mt 7,7-11"]],
+      ["2027-10-12", ["primera: 1 Cr 15,3-4.15-16; 16,1-2", "salmo: Salmo 27 (26),1.3.4.5", "aclamacion: Salmo 40 (39),3d.4a", "evangelio: Lc 11,27-28"]],
+      ["2027-10-15", ["primera: Eclo 15,1-6", "salmo: Salmo 89 (88),2-3.6-7.8-9.16-17.18-19", "aclamacion: Eclo 39,10", "evangelio: Mt 11,25-30"]],
+    ];
+    for (const [fecha, lista] of esperado) {
       expect(dia(fecha).misas).toHaveLength(1);
-      for (const lectura of misa(fecha).lecturas) expect(lectura).toMatchObject({ estado: "no-disponible", motivo: "lecturas-propias-espana", opciones: [] });
+      expect(citas(fecha), fecha).toEqual(lista);
     }
+    expect(misa("2027-10-12").lecturas[0]?.opciones.map((item) => item.referencia.es)).toEqual(["1 Cr 15,3-4.15-16; 16,1-2", "Hch 1,12-14"]);
   });
 
   it("separa las misas de los días con varias y no añade vísperas repetidas", () => {
@@ -116,6 +124,24 @@ describe("España", () => {
     const memorias = datos.dias.filter((item) => item.celebracion.rango === "memoria-obligatoria" && item.fecha !== "2027-10-05");
     expect(memorias.length).toBeGreaterThan(40);
     for (const item of memorias) expect(item.misas[0]?.feria, item.fecha).toBeDefined();
+  });
+
+  it("lleva los santos de España en su día y con su rango", () => {
+    const otras = (fecha: string) => (dia(fecha).otrasCelebraciones ?? []).map((item) => `${item.es} (${item.rango})`);
+    expect(dia("2027-01-23").celebracion).toMatchObject({ es: "San Ildefonso, obispo", rango: "memoria-obligatoria" });
+    expect(otras("2027-01-23")).toEqual([]);
+    // San Bonifacio cae en el Inmaculado Corazón, que ese año lo desplaza.
+    expect(dia("2027-06-05").celebracion.es).toContain("Inmaculado Corazón");
+    expect(otras("2027-06-05")).toEqual([]);
+    expect(otras("2027-09-24")).toEqual(["Bienaventurada Virgen María de la Merced (memoria-libre)"]);
+    expect(otras("2027-10-08")).toEqual(["Santa Faustina Kowalska, virgen (memoria-libre)"]);
+    expect(otras("2027-11-05")).toEqual(["Santa Ángela de la Cruz Guerrero González, virgen (memoria-libre)"]);
+    expect(citas("2027-10-08", "memoria-faustina-kowalska-virgin").at(-1)).toBe("evangelio: Mt 11,25-30");
+    expect(citas("2027-10-09", "memoria-john-henry-newman-priest")).toEqual(["primera: Eclo 39,8-14", "salmo: Salmo 40 (39),2.4ab.7-8a.8b-9.10", "aclamacion: Mt 23,9b.10b", "evangelio: Mt 13,47-52"]);
+  });
+
+  it("el Evangelio de la Vigilia es solo el de Marcos, el del ciclo B", () => {
+    expect(misa("2027-03-27", "vigilia-pascual").lecturas.at(-1)?.opciones.map((item) => item.referencia.es)).toEqual(["Mc 16,1-7"]);
   });
 });
 
@@ -139,11 +165,10 @@ describe("citas y numeración", () => {
     }
   });
 
-  it("un salmo sin versículos en la fuente queda incompleto, no entero", () => {
-    const incompletas = opciones.filter((item) => item.estado === "incompleta");
-    expect(incompletas.length).toBeGreaterThan(0);
-    for (const item of incompletas) expect(item).toMatchObject({ motivo: "salmo-sin-versiculos" });
-    expect(incompletas.every((item) => !item.tramos)).toBe(true);
+  it("todo salmo dice sus versículos", () => {
+    for (const item of lecturas.filter((una) => una.tipo === "salmo").flatMap((una) => una.opciones)) expect(item.referencia.es).toMatch(/,\d/);
+    expect(citas("2027-02-22")[1]).toBe("salmo: Salmo 23 (22),1b-3a.3b-4.5.6");
+    expect(citas("2027-05-25", "memoria-bede-the-venerable-priest")[1]).toBe("salmo: Salmo 119 (118),9.10.11.12.13.14");
   });
 });
 
@@ -188,16 +213,32 @@ describe("texto de Torres Amat", () => {
     expect(texto("Salmo 42 (41),2-3; 43 (42),3.4")[0]?.texto).toContain("sediento ciervo");
   });
 
-  it("sin texto hay motivo, y no se toma otro capítulo", () => {
-    const exodo = opciones.filter((item) => /^Ex 40,/.test(item.referencia.es));
-    expect(exodo.length).toBeGreaterThan(0);
-    for (const item of exodo) expect(item).toMatchObject({ estado: "sin-texto", motivo: "episodio-sin-texto" });
-    for (const item of [...opciones, ...lecturas]) if (item.motivo) expect(datos.motivos[item.motivo], item.motivo).toBeDefined();
+  it("todas las opciones tienen texto y lo único sin citas son las aclamaciones que no son de la Biblia", () => {
+    expect(opciones.filter((item) => item.estado !== "texto")).toEqual([]);
+    const sinCitas = lecturas.filter((item) => item.opciones.length === 0);
+    expect(sinCitas.length).toBeGreaterThan(0);
+    for (const item of sinCitas) expect(item).toMatchObject({ tipo: "aclamacion", estado: "no-disponible", oculta: true });
+    expect(sinCitas.filter((item) => item.motivo === "aclamacion-en-salmo").map((item) => item.id)).toEqual(["2027-03-27.vigilia-pascual.aclamacion"]);
+    for (const item of sinCitas) expect(datos.motivos[item.motivo ?? ""], item.id).toBeDefined();
+    expect(lecturas.filter((item) => item.oculta && item.opciones.length > 0)).toEqual([]);
+  });
+
+  it("Éxodo 40, Judit 13, Tobías 13 y Eclesiástico 39 dan el pasaje aunque cambie el número", () => {
+    const exodo = texto("Ex 40,16-21.34-38");
+    expect([exodo.length, exodo[0]?.v, exodo.at(-1)?.v]).toEqual([11, "14", "36"]);
+    expect(exodo[0]?.texto).toContain("E hizo Moisés todo cuanto el Señor le había mandado");
+    expect(exodo[6]?.texto).toContain("una nube cubrió el Tabernáculo");
+    expect(texto("Jdt 13,18bcde.19")[0]?.texto).toContain("Bendita eres del Señor");
+    expect(texto("Tob 13,2.3-4a.4befghn.7-8").map((item) => item.v)).toEqual(["2", "3", "4", "6", "7", "10"]);
+    expect(texto("Tob 13,2.6efgh.7.8").map((item) => item.v)).toEqual(["2", "6", "7", "10"]);
+    expect(texto("Tob 13,2.6efgh.7.8")[2]?.texto).toContain("en la tierra de mi cautiverio");
+    expect(texto("Eclo 39,10")[0]?.texto).toContain("Las naciones pregonarán su sabiduría");
+    expect(texto("Salmo 40 (39),3d.4a").at(-1)?.texto).toContain("un cántico nuevo");
   });
 
   it("los motivos y las notas hablan claro, sin términos técnicos", () => {
-    const frases = [...Object.values(datos.motivos), ...Object.values(datos.notas), ...Object.values(capitulos.motivos)].flatMap((item) => [item.es, item.en]);
-    expect(frases.length).toBeGreaterThan(10);
+    const frases = [...Object.values(datos.motivos), ...Object.values(datos.notas), ...Object.values(capitulos.motivos), ...capitulos.libros.flatMap((libro) => Object.values(libro.notas ?? {}))].flatMap((item) => [item.es, item.en]);
+    expect(frases.length).toBeGreaterThan(8);
     for (const frase of frases) expect(frase).not.toMatch(/litcal|licen[cs]|fuente|source|torres amat|mapeo|versículos de otro/i);
   });
 
@@ -215,6 +256,16 @@ describe("texto de Torres Amat", () => {
 });
 
 describe("capítulos", () => {
+  it("se puede leer toda la Biblia: solo el salmo 10 no va aparte, porque está unido al 9", () => {
+    expect(capitulos.libros.flatMap((libro) => Object.entries(libro.sinTexto ?? {}).map(([n, motivo]) => `${libro.id} ${n}: ${motivo}`))).toEqual(["sal 10: salmo-unido"]);
+  });
+
+  it("los capítulos que se numeran de otra forma lo dicen, y Ester 5 dice dónde está el pasaje griego", () => {
+    expect(capitulos.libros.flatMap((libro) => Object.keys(libro.notas ?? {}).map((n) => `${libro.id} ${n}`))).toEqual(["ex 40", "tob 9", "tob 10", "tob 11", ...Array.from({ length: 10 }, (_, i) => `jdt ${i + 7}`), "est 5"]);
+    expect(capitulos.libros.find((libro) => libro.id === "ex")?.notas?.["40"]?.es).toContain("no siempre coinciden");
+    expect(capitulos.libros.find((libro) => libro.id === "est")?.notas?.["5"]?.es).toContain("Ester 15");
+  });
+
   it("cada capítulo con texto lista todos los episodios que llevan sus versículos", () => {
     const manifiesto = json("canon/01_canon/manifiesto.json") as { libros: { id: string; capitulos_total: number; episodios: { id: string }[] }[] };
     for (const libro of manifiesto.libros) {

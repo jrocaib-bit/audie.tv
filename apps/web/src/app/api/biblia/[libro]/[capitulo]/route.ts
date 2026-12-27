@@ -37,6 +37,7 @@ export async function GET(request: Request, contexto: { params: Promise<{ libro:
   const versiculos = [...textos].flatMap(([episodio, texto]) => texto.versiculos.filter((item) => item.cap === capitulo).map((item) => ({ ...item, episodio })));
   const primero = textos.values().next().value;
   if (!primero || versiculos.length === 0) return respuestaLectura(404, { error: "sin-texto", ...ficha });
+  const nota = encontrado.notas?.[crudo]?.[idioma];
   const cuerpo: CapituloLectura = {
     ...ficha,
     idioma,
@@ -47,6 +48,7 @@ export async function GET(request: Request, contexto: { params: Promise<{ libro:
     sincronizado: estaSincronizado(versiculos),
     versiculos,
     audio: null,
+    ...(nota ? { nota } : {}),
   };
   return respuestaLectura(200, cuerpo);
 }

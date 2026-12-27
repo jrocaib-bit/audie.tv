@@ -152,24 +152,26 @@ describe("lecturas del día", () => {
     const { container } = await abrirDia("2027-03-27");
     const indice = within(screen.getByRole("navigation", { name: "Lecturas de esta misa" }));
     const rotulos = indice.getAllByRole("button").map((b) => b.textContent);
-    expect(rotulos).toHaveLength(18);
-    expect(new Set(rotulos).size).toBe(18);
+    expect(rotulos).toHaveLength(17);
+    expect(new Set(rotulos).size).toBe(17);
+    expect(rotulos).not.toContain("Aclamación");
     fireEvent.click(indice.getByRole("button", { name: "Epístola" }));
     expect(document.activeElement?.textContent).toContain("Rom 6,3-11");
     fireEvent.click(within(container.querySelector<HTMLElement>('[data-lectura="epistola"]')!).getByRole("button", { name: "Siguiente: Salmo 118" }));
     expect(document.activeElement?.textContent).toContain("Salmo 118");
   });
 
-  it("dice una vez que las Témporas tienen lecturas propias, y el motivo de una lectura sin texto", async () => {
+  it("las Témporas se leen enteras y una aclamación que no es de la Biblia no deja una pestaña vacía", async () => {
     mock("premium");
     const { container, unmount } = await abrirDia("2027-10-05");
-    expect(screen.getAllByText("Este día tiene lecturas propias en España y todavía no las tenemos.")).toHaveLength(1);
-    expect(screen.queryByRole("navigation", { name: "Lecturas de esta misa" })).toBeNull();
-    expect(container.querySelector("[data-lectura]")).toBeNull();
+    const indice = () => within(screen.getByRole("navigation", { name: "Lecturas de esta misa" })).getAllByRole("button").map((b) => b.textContent);
+    expect(indice()).toEqual(["1.ª lectura", "Salmo", "2.ª lectura", "Aclamación", "Evangelio"]);
+    for (const seccion of container.querySelectorAll("[data-lectura]")) expect(seccion.querySelector(".lectura-versiculo")).toBeTruthy();
     unmount();
-    const otro = await abrirDia("2027-07-29");
-    expect(otro.container.querySelector('[data-estado="sin-texto"]')?.textContent).toBe("Todavía no tenemos el texto de este capítulo. (Ex 40)");
-    expect(otro.container.querySelector('[data-lectura="evangelio"] .lectura-versiculo')).toBeTruthy();
+    const santiago = await abrirDia("2027-07-25");
+    expect(indice()).toEqual(["1.ª lectura", "Salmo", "2.ª lectura", "Evangelio"]);
+    expect(santiago.container.querySelector('[data-lectura="aclamacion"]')).toBeNull();
+    expect(santiago.container.querySelector("[data-estado]")).toBeNull();
   });
 
   it("fuera de rango lleva a la fecha más cercana y una fecha imposible abre hoy", async () => {
@@ -238,8 +240,19 @@ describe("lector de capítulos", () => {
     ir("libro=ex&capitulo=3");
     render(<LectorCapitulo lang="es" />);
     expect((await screen.findByRole("link", { name: "Entrar" })).getAttribute("href")).toBe("/es/entrar");
-    act(() => ir("libro=ex&capitulo=40"));
-    expect(await screen.findByText("Todavía no tenemos el texto de este capítulo.")).toBeTruthy();
+    act(() => ir("libro=sal&capitulo=10"));
+    expect(await screen.findByText("En esta traducción, el salmo 10 va unido al salmo 9.")).toBeTruthy();
+  });
+
+  it("Ester 5 enseña su nota junto al texto y Ester 6 no", async () => {
+    mock("premium");
+    ir("libro=est&capitulo=5");
+    render(<LectorCapitulo lang="es" />);
+    expect((await screen.findByTestId("nota-capitulo")).textContent).toContain("Ester 15");
+    act(() => ir("libro=est&capitulo=6"));
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Ester 6"));
+    await waitFor(() => expect(screen.getByTestId("versiculos")).toBeTruthy());
+    expect(screen.queryByTestId("nota-capitulo")).toBeNull();
   });
 
   it("en inglés, leer en español conserva el libro y el capítulo", async () => {

@@ -70,6 +70,7 @@ export default function Leer() {
         {estado?.tipo === "sin-sesion" || estado?.tipo === "sin-permiso" ? <AvisoCuenta p={p} lang={lang} motivo={estado.tipo} onReintentar={reintentar} /> : null}
         {estado?.tipo === "listo" ? (
           <>
+            {estado.capitulo.nota ? <Text style={{ color: p.suave, fontFamily: fonts.sans, fontSize: 16, lineHeight: 23, marginBottom: 18 }}>{estado.capitulo.nota}</Text> : null}
             <Versiculos p={p} lang={lang} versiculos={estado.capitulo.versiculos} audio={estado.capitulo.audio} tamano={tamano} />
             <AvisoFuente p={p}>
               {estado.capitulo.muestra ? textosPanel(lang).muestra : estado.capitulo.fuente === FUENTE_TORRES_AMAT ? textosPanel(lang).avisoTorresAmat : estado.capitulo.credito}

@@ -124,6 +124,7 @@ export function LectorCapitulo({ lang }: { lang: IdiomaLectura }) {
           ) : null}
           {estado?.tipo === "listo" ? (
             <>
+              {estado.capitulo.nota ? <p data-testid="nota-capitulo" className="lectura-suave mb-6 max-w-[62ch]">{estado.capitulo.nota}</p> : null}
               <Versiculos versiculos={estado.capitulo.versiculos} audio={estado.capitulo.audio} lang={lang} tamano={tamano} />
               <p data-testid="aviso-fuente" className="lectura-suave mt-10 max-w-[62ch] text-sm">
                 {estado.capitulo.muestra ? textosPanel(lang).muestra : estado.capitulo.fuente === FUENTE_TORRES_AMAT ? textosPanel(lang).avisoTorresAmat : estado.capitulo.credito}

@@ -92,6 +92,8 @@ export type CapituloLectura = {
   sincronizado: boolean;
   versiculos: VersiculoLectura[];
   audio: AudioLectura | null;
+  /** Aclaración del capítulo, si la tiene. */
+  nota?: string;
 };
 
 /** Fecha AAAA-MM-DD que existe en el calendario. */

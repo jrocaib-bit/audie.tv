@@ -25,7 +25,7 @@ const pedir = (query: string, token?: string) => GET(new Request(`http://audite.
 const pedirCapitulo = (libro: string, capitulo: string, token?: string, query = "") =>
   capituloGET(new Request(`http://audite.test/api/biblia/${libro}/${capitulo}${query}`, { headers: cabeceras(token) }), { params: Promise.resolve({ libro, capitulo }) });
 
-/** 27-1-2027, feria: Heb 10,11-18 · Salmo 110 (109) · aclamación · Mc 4,1-20. */
+/** 27-1-2027, feria: Heb 10,11-18 · Salmo 110 (109) · Mc 4,1-20. La aclamación es una fórmula y no se envía. */
 const FERIA = "?fecha=2027-01-27";
 const FRASE_EVANGELIO = "enseñar cerca del mar";
 
@@ -60,7 +60,7 @@ describe("lecturas del día", () => {
     const crudo = await respuesta.text();
     expect(crudo).toContain(FRASE_EVANGELIO);
     const dia = JSON.parse(crudo) as LecturasDelDia;
-    expect(dia.misas[0]?.lecturas.map((item) => item.tipo)).toEqual(["primera", "salmo", "aclamacion", "evangelio"]);
+    expect(dia.misas[0]?.lecturas.map((item) => item.tipo)).toEqual(["primera", "salmo", "evangelio"]);
     expect(evangelio(dia)?.opciones[0]).toMatchObject({ referencia: "Mc 4,1-20", estado: "texto", audio: null });
     expect(evangelio(dia)?.opciones[0]?.versiculos).toHaveLength(20);
     expect(dia.credito).toContain("Torres Amat");
@@ -152,15 +152,28 @@ describe("lecturas del día", () => {
     expect(((await (await pedir("")).json()) as LecturasDelDia).fecha).toBe("2027-01-31");
   });
 
-  it("lo que falta lleva motivo y no texto, también con acceso", async () => {
+  it("una aclamación que no es de la Biblia no se envía, y una que sí lo es, sí", async () => {
     vi.stubEnv("TEXTO_ACCESO", "abierto");
+    const tipos = (dia: LecturasDelDia) => dia.misas[0]?.lecturas.map((item) => item.tipo);
     const santiago = (await (await pedir("?fecha=2027-07-25")).json()) as LecturasDelDia;
     expect(santiago.color).toBe("rojo");
-    expect(evangelio(santiago)).toMatchObject({ estado: "no-disponible", motivo: { codigo: "lecturas-propias-espana" }, opciones: [] });
-    const marta = (await (await pedir("?fecha=2027-07-29")).json()) as LecturasDelDia;
-    expect(marta.misas[0]?.lecturas[0]?.opciones[0]).toMatchObject({ referencia: "Ex 40,16-21.34-38", estado: "sin-texto", motivo: { codigo: "episodio-sin-texto", texto: expect.stringContaining("Ex 40") as string } });
-    expect(marta.misas[0]?.lecturas[0]?.opciones[0]?.versiculos).toBeUndefined();
+    expect(tipos(santiago)).toEqual(["primera", "salmo", "segunda", "evangelio"]);
+    expect(evangelio(santiago)?.opciones[0]).toMatchObject({ referencia: "Mt 20,20-28", estado: "texto" });
+    const pilar = (await (await pedir("?fecha=2027-10-12")).json()) as LecturasDelDia;
+    expect(tipos(pilar)).toEqual(["primera", "salmo", "aclamacion", "evangelio"]);
   });
+
+  it("los 370 días se sirven con texto en todas sus lecturas", async () => {
+    vi.stubEnv("TEXTO_ACCESO", "abierto");
+    const fechas = Array.from({ length: 370 }, (_, i) => new Date(Date.UTC(2026, 11, 27 + i)).toISOString().slice(0, 10));
+    for (const fecha of fechas) {
+      const dia = (await (await pedir(`?fecha=${fecha}`)).json()) as LecturasDelDia;
+      for (const lectura of dia.misas.flatMap((item) => item.lecturas)) {
+        expect(lectura.opciones.length, lectura.id).toBeGreaterThan(0);
+        for (const opcion of lectura.opciones) expect(opcion.versiculos?.length, `${lectura.id} ${opcion.referencia}`).toBeGreaterThan(0);
+      }
+    }
+  }, 60000);
 
   it("en inglés traduce celebración y cita, y dice que no hay texto en ese idioma", async () => {
     vi.stubEnv("TEXTO_ACCESO", "abierto");
@@ -207,9 +220,22 @@ describe("capítulo", () => {
     expect(await (await pedirCapitulo("sal", "128", "token")).text()).toContain("Bienaventurados");
   });
 
+  it("Éxodo 40 llega entero y Ester 5 lleva su nota", async () => {
+    vi.stubEnv("TEXTO_ACCESO", "abierto");
+    const exodo = (await (await pedirCapitulo("ex", "40")).json()) as CapituloLectura;
+    expect(exodo.versiculos).toHaveLength(36);
+    expect(exodo.nota).toContain("números de versículo");
+    expect(await (await pedirCapitulo("ex", "39")).json()).not.toHaveProperty("nota");
+    const ester = (await (await pedirCapitulo("est", "5")).json()) as CapituloLectura;
+    expect(ester.versiculos).toHaveLength(14);
+    expect(ester.nota).toContain("Ester 15");
+    vi.stubEnv("TEXTO_ACCESO", "");
+    expect(await (await pedirCapitulo("est", "5")).json()).not.toHaveProperty("nota");
+  });
+
   it("sin texto da el motivo, y un capítulo que no existe es 404", async () => {
     vi.stubEnv("TEXTO_ACCESO", "abierto");
-    for (const [libro, capitulo, codigo] of [["ex", "40", "episodio-sin-texto"], ["sal", "10", "salmo-unido"]] as const) {
+    for (const [libro, capitulo, codigo] of [["sal", "10", "salmo-unido"]] as const) {
       const respuesta = await pedirCapitulo(libro, capitulo);
       expect(respuesta.status).toBe(404);
       expect(await respuesta.json()).toMatchObject({ error: "sin-texto", motivo: { codigo } });

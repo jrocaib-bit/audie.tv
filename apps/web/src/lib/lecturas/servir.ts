@@ -114,7 +114,7 @@ export async function servirDia(request: Request, dia: DiaDatos, datos: DatosLec
       ...(misa.feria ? { feria: misa.feria[idioma] } : {}),
       ...(misa.propias ? { propias: misa.propias } : {}),
       ...(misa.vigiliaDe ? { vigiliaDe: misa.vigiliaDe } : {}),
-      lecturas: await Promise.all(misa.lecturas.map(servirLectura)),
+      lecturas: await Promise.all(misa.lecturas.filter((lectura) => !lectura.oculta).map(servirLectura)),
     })),
   );
 
