@@ -43,7 +43,18 @@ Ocho episodios llevan capítulos enteros con los números de Torres Amat, que so
 - Éxodo 39 a 40 (`ex-18`) y 1 Reyes 9 a 10 (`1re-07`): texto de PET. En Éxodo 40, PET marca como omitidos el 14 y el 15, y en 1 Reyes 9, el 25 y el 26. No falta texto: la edición reparte el capítulo en menos versículos. Se quitan los números vacíos y se sigue contando. Así Éxodo 40 tiene 36 versículos en lugar de 38, y desde el 14 va dos por detrás de la numeración hebrea. 1 Reyes 9 tiene 28. Cada versículo se cotejó con la edición digital o con los facsímiles `AI156` y `AI157`.
 - Tobías 9 a 11 (`tob-04`), Judit 7 a 10 y 12 a 16 (`jdt-03` a `jdt-06`) y Ester 5 a 7 (`est-03`): edición digital, solo versículos ya verificados contra un facsímil. La Vulgata reparte Judit de otro modo que el griego (Judit 16 tiene 31 versículos en lugar de 25) y cuenta Tobías con otra redacción.
 
-Ester 5 empieza donde lo hace el texto hebreo. El pasaje griego que otras biblias ponen ahí (la adición D) está en Ester 15 de Torres Amat. Ese capítulo no forma parte de ningún episodio, y el lector lo dice en una nota.
+## Ester 15, la adición griega D
+
+Torres Amat, como la Vulgata, pone los pasajes griegos de Ester al final del libro. Cinco (A, B, C, E y F) ya iban en los capítulos 1, 3, 4, 8 y 10. `colocar_ester_d.py` coloca el que faltaba, Ester 15, en dos sitios:
+
+| Ester 15 | Dónde se lee | Por qué ahí |
+|---|---|---|
+| 1-3, el encargo de Mardoqueo | 4,8a-8c, en `est-02` | La CEE lo tiene dentro de 4,8, la Nova Vulgata en 4,8a y el Libro del Pueblo de Dios tras 4,8. El audio lo lee ahí. Al final del capítulo quedaría después de la respuesta de Ester |
+| 4-19, la visita al rey | 5,2a-2p, en `est-03` | Son los números de la Nova Vulgata. La CEE también lo pone tras 5,2 |
+
+Ester 5,1-2 cuenta la misma visita en breve. Se conserva, como en la CEE y en la Nova Vulgata: es texto de Torres Amat y quitarlo dejaría un hueco. La NABRE lo sustituye por el relato largo, y el audio solo lee ese. La nota de Ester 5 avisa de que la visita se cuenta dos veces, y otra en Ester 4 dice de dónde salen 8a-8c.
+
+Los números con letra dejan los demás como estaban. Los 19 versículos estaban ya verificados contra un facsímil. Se quitan las dos frases que la edición intercala («También hallé estas adiciones…» y «Asimismo hallé lo siguiente»), que son avisos sobre el texto y no versículos.
 
 ## Erratas corregidas
 
@@ -54,8 +65,8 @@ Ester 5 empieza donde lo hace el texto hebreo. El pasaje griego que otras biblia
 
 ## Qué queda sin texto
 
-Ningún episodio. El salmo 10 no tiene texto aparte porque Torres Amat, como la Vulgata, lo une al 9. El único pasaje que no se puede leer es la adición D de Ester.
+Ningún episodio ni ningún pasaje conocido. El salmo 10 no tiene texto aparte porque Torres Amat, como la Vulgata, lo une al 9.
 
 ## Regenerar
 
-El generador vive fuera del repositorio, en `09_app_web/trabajo/torres-amat-herramientas/generar_texto_torres_amat.py`. Después hay que ejecutar `completar_numeracion.py RUTA_REPO`, que completa los episodios por numeración y corrige el salmo 42. Después, `completar_capitulos.py RUTA_REPO` añade los ocho episodios completados con la numeración de la Vulgata, y `corregir_erratas.py RUTA_REPO` corrige las erratas. `exportar_repo.sh` ejecuta los cuatro.
+El generador vive fuera del repositorio, en `09_app_web/trabajo/torres-amat-herramientas/generar_texto_torres_amat.py`. Después hay que ejecutar `completar_numeracion.py RUTA_REPO`, que completa los episodios por numeración y corrige el salmo 42. Después, `completar_capitulos.py RUTA_REPO` añade los ocho episodios completados con la numeración de la Vulgata, `colocar_ester_d.py RUTA_REPO` coloca Ester 15 y `corregir_erratas.py RUTA_REPO` corrige las erratas. El orden importa: `completar_capitulos.py` reescribe `est-03` y las erratas van al final. `exportar_repo.sh` ejecuta los cinco.

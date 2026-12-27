@@ -140,6 +140,13 @@ describe("España", () => {
     expect(citas("2027-10-09", "memoria-john-henry-newman-priest")).toEqual(["primera: Eclo 39,8-14", "salmo: Salmo 40 (39),2.4ab.7-8a.8b-9.10", "aclamacion: Mt 23,9b.10b", "evangelio: Mt 13,47-52"]);
   });
 
+  it("la oración de Ester del 18 de febrero no se mueve por los versículos 8a a 8c", () => {
+    const lista = texto("Est C,12.14-16.23-25");
+    expect(lista.map((v) => `${v.cap},${v.v}`)).toEqual(["4,29", "4,31", "4,32", "4,33", "4,40", "4,41", "4,42"]);
+    expect(lista[0]?.texto).toContain("la reina Ester, aterrada del peligro inminente, recurrió al Señor");
+    expect(lista.at(-1)?.texto).toContain("líbranos con tu mano poderosa");
+  });
+
   it("el Evangelio de la Vigilia es solo el de Marcos, el del ciclo B", () => {
     expect(misa("2027-03-27", "vigilia-pascual").lecturas.at(-1)?.opciones.map((item) => item.referencia.es)).toEqual(["Mc 16,1-7"]);
   });
@@ -260,10 +267,11 @@ describe("capítulos", () => {
     expect(capitulos.libros.flatMap((libro) => Object.entries(libro.sinTexto ?? {}).map(([n, motivo]) => `${libro.id} ${n}: ${motivo}`))).toEqual(["sal 10: salmo-unido"]);
   });
 
-  it("los capítulos que se numeran de otra forma lo dicen, y Ester 5 dice dónde está el pasaje griego", () => {
-    expect(capitulos.libros.flatMap((libro) => Object.keys(libro.notas ?? {}).map((n) => `${libro.id} ${n}`))).toEqual(["ex 40", "tob 9", "tob 10", "tob 11", ...Array.from({ length: 10 }, (_, i) => `jdt ${i + 7}`), "est 5"]);
+  it("los capítulos que se numeran de otra forma lo dicen, y Ester 4 y 5 dicen de dónde sale el pasaje griego", () => {
+    expect(capitulos.libros.flatMap((libro) => Object.keys(libro.notas ?? {}).map((n) => `${libro.id} ${n}`))).toEqual(["ex 40", "tob 9", "tob 10", "tob 11", ...Array.from({ length: 10 }, (_, i) => `jdt ${i + 7}`), "est 4", "est 5"]);
     expect(capitulos.libros.find((libro) => libro.id === "ex")?.notas?.["40"]?.es).toContain("no siempre coinciden");
     expect(capitulos.libros.find((libro) => libro.id === "est")?.notas?.["5"]?.es).toContain("Ester 15");
+    expect(capitulos.libros.find((libro) => libro.id === "est")?.notas?.["4"]?.es).toContain("Ester 15");
   });
 
   it("cada capítulo con texto lista todos los episodios que llevan sus versículos", () => {

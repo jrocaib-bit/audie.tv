@@ -94,17 +94,34 @@ describe("episodios completados por numeración", () => {
     ["jdt-04", 60, "9,1", "11,21"],
     ["jdt-05", 51, "12,1", "13,31"],
     ["jdt-06", 64, "14,1", "16,31"],
-    ["est-03", 38, "5,1", "7,10"],
+    ["est-03", 54, "5,1", "7,10"],
   ])("%s está entero, sin saltos y sin tiempos", (id, total, desde, hasta) => {
     const lista = versiculos(id);
     expect([lista.length, lista[0]?.ref, lista.at(-1)?.ref]).toEqual([total, desde, hasta]);
-    const numeros = lista.map((item) => item.ref.split(",").map(Number) as [number, number]);
+    // Los números con letra son la adición griega de Ester y tienen su propia prueba.
+    const refs = lista.map((item) => item.ref).filter((ref) => !/[a-z]$/.test(ref));
+    const numeros = refs.map((ref) => ref.split(",").map(Number) as [number, number]);
     numeros.slice(1).forEach(([cap, v], i) => {
       const [antesCap, antesV] = numeros[i]!;
-      expect(cap === antesCap ? v === antesV + 1 : cap === antesCap + 1 && v === 1, lista[i + 1]?.ref).toBe(true);
+      expect(cap === antesCap ? v === antesV + 1 : cap === antesCap + 1 && v === 1, refs[i + 1]).toBe(true);
     });
     expect(cobertura.episodios[id]).toEqual({ estado: "texto", versiculos: total, mapeo: "capitulos" });
     expect(lista.some((item) => /omitido/i.test(item.texto))).toBe(false);
+  });
+
+  it.each([
+    ["est-02", "4,8", "4,9", "abc", "Y enviole a decir", "líbranos de la muerte."],
+    ["est-03", "5,2", "5,3", "abcdefghijklmnop", "Al tercer día dejó Ester", "consolaban a Ester."],
+  ])("%s lleva la adición griega de Ester entre %s y %s", (id, antes, despues, letras, empieza, acaba) => {
+    const lista = versiculos(id);
+    const refs = lista.map((item) => item.ref);
+    const desde = refs.indexOf(antes);
+    expect(refs.slice(desde, refs.indexOf(despues) + 1)).toEqual([antes, ...[...letras].map((letra) => `${antes}${letra}`), despues]);
+    const griego = lista.slice(desde + 1, desde + 1 + letras.length);
+    expect(griego[0]?.texto.startsWith(empieza)).toBe(true);
+    expect(griego.at(-1)?.texto.endsWith(acaba)).toBe(true);
+    // Sin los avisos que la edición intercala, sin llamadas de nota y con el nombre propio en mayúscula.
+    expect(griego.some((item) => /hallé|\*|\baman\b/.test(item.texto))).toBe(false);
   });
 
   it.each([["miq-01", "miq-02"], ["ecl-01", "ecl-02"], ["ez-08", "ez-09"]])("%s y %s no repiten ni saltan versículos", (uno, otro) => {

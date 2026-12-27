@@ -220,15 +220,19 @@ describe("capítulo", () => {
     expect(await (await pedirCapitulo("sal", "128", "token")).text()).toContain("Bienaventurados");
   });
 
-  it("Éxodo 40 llega entero y Ester 5 lleva su nota", async () => {
+  it("Éxodo 40 llega entero, y Ester 4 y 5 llevan el pasaje griego con su nota", async () => {
     vi.stubEnv("TEXTO_ACCESO", "abierto");
     const exodo = (await (await pedirCapitulo("ex", "40")).json()) as CapituloLectura;
     expect(exodo.versiculos).toHaveLength(36);
     expect(exodo.nota).toContain("números de versículo");
     expect(await (await pedirCapitulo("ex", "39")).json()).not.toHaveProperty("nota");
     const ester = (await (await pedirCapitulo("est", "5")).json()) as CapituloLectura;
-    expect(ester.versiculos).toHaveLength(14);
-    expect(ester.nota).toContain("Ester 15");
+    expect(ester.versiculos.map((v) => v.v)).toEqual(["1", "2", ...[..."abcdefghijklmnop"].map((letra) => `2${letra}`), ...Array.from({ length: 12 }, (_, i) => String(i + 3))]);
+    expect(ester.versiculos.find((v) => v.v === "2g")?.texto).toContain("la reina se desmayó");
+    expect(ester.nota).toContain("Ester 15,4-19");
+    const cuatro = (await (await pedirCapitulo("est", "4")).json()) as CapituloLectura;
+    expect(cuatro.versiculos.map((v) => v.v).slice(6, 13)).toEqual(["7", "8", "8a", "8b", "8c", "9", "10"]);
+    expect(cuatro.nota).toContain("Ester 15,1-3");
     vi.stubEnv("TEXTO_ACCESO", "");
     expect(await (await pedirCapitulo("est", "5")).json()).not.toHaveProperty("nota");
   });
