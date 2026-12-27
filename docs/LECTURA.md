@@ -34,6 +34,8 @@ Errores: 400 `fecha-invalida`, 404 `fecha-sin-lecturas` (con `desde` y `hasta`) 
 
 Cada versículo conserva el segundo `t` del máster de su `episodio`, si existe. `sincronizado` dice si hay tiempos suficientes para resaltar. `audio` está previsto para el audio propio de cada lectura y hoy siempre es `null`. `audioId` depende solo de la cita: el mismo pasaje en dos días tiene el mismo id.
 
+«Escuchar» empieza en el `t` del primer versículo que se lee de ese episodio (`entradasDeAudio`), también si el episodio ya estaba cargado o a medias. Si el pasaje no trae tiempos, empieza desde el principio. En la web el segundo viaja en el enlace al reproductor (`&t=`). En la app se conserva si hay que entrar en la cuenta o reintentar tras un fallo.
+
 ## Inglés
 
 `lang=en` traduce celebraciones, citas y motivos. No hay texto en inglés, y la respuesta lo dice con `idioma-sin-texto`, antes de pedir cuenta o membresía.
@@ -62,6 +64,12 @@ En la app, si la pantalla se abre directamente, el botón de volver lleva a Hoy 
 El tamaño de letra y el modo claro u oscuro son los del panel de texto del reproductor. Lo que se cambia en un sitio vale en el otro.
 
 El versículo se resalta solo si suena ese episodio y sus versículos traen `t`. Sin tiempos no se resalta nada.
+
+En la web, si hay un audio cargado, las lecturas y los capítulos llevan abajo una franja con el nombre del episodio y un botón para pausarlo y reanudarlo. Sin audio no aparece. En la app esa función la hace el mini reproductor.
+
+Si el índice de lecturas no cabe, un degradado y una flecha en el borde avisan de que hay más. La pestaña activa se desplaza sola a la vista. La flecha es un apoyo visual: con teclado o lector de pantalla se usan las pestañas.
+
+El selector de idioma de la web conserva la fecha o el capítulo abiertos (`rutaEnIdioma`), solo en estas dos pantallas.
 
 Con `TEXTO_BIBLICO_ACTIVO` apagado no hay tarjeta ni entradas para leer, `/[lang]/lecturas` y `/[lang]/biblia/leer` responden 404 y `/leer` muestra «Pronto». La app lo sabe por el 404 de la API.
 
