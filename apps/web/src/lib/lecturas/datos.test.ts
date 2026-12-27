@@ -81,7 +81,7 @@ describe("España", () => {
     const esperado: [string, string, string][] = [
       ["2027-01-06", "Epifanía", "solemnidad"], ["2027-05-09", "Ascensión", "solemnidad"], ["2027-05-20", "Sumo y Eterno Sacerdote", "fiesta"],
       ["2027-05-30", "Cuerpo y Sangre", "solemnidad"], ["2027-04-26", "Isidoro", "fiesta"], ["2027-07-25", "Santiago", "solemnidad"],
-      ["2027-10-12", "Pilar", "fiesta"], ["2027-10-15", "Teresa de Jesús", "fiesta"], ["2027-04-29", "Catalina", "fiesta"], ["2027-07-23", "Brígida", "fiesta"],
+      ["2027-10-05", "Témporas de acción de gracias y de petición", "memoria-obligatoria"], ["2027-10-12", "Pilar", "fiesta"], ["2027-10-15", "Teresa de Jesús", "fiesta"], ["2027-04-29", "Catalina", "fiesta"], ["2027-07-23", "Brígida", "fiesta"],
       ["2027-08-09", "Teresa Benedicta", "fiesta"], ["2027-03-28", "Pascua", "solemnidad"], ["2027-12-08", "Inmaculada", "solemnidad"],
     ];
     for (const [fecha, nombre, rango] of esperado) {
@@ -90,8 +90,8 @@ describe("España", () => {
     }
   });
 
-  it("las cuatro fiestas propias sin fuente quedan no disponibles, sin citas de la feria ni del calendario general", () => {
-    for (const fecha of ["2027-04-26", "2027-07-25", "2027-10-12", "2027-10-15"]) {
+  it("los cinco días propios de España sin fuente quedan no disponibles, sin citas de la feria ni del calendario general", () => {
+    for (const fecha of ["2027-04-26", "2027-07-25", "2027-10-05", "2027-10-12", "2027-10-15"]) {
       expect(dia(fecha).misas).toHaveLength(1);
       for (const lectura of misa(fecha).lecturas) expect(lectura).toMatchObject({ estado: "no-disponible", motivo: "lecturas-propias-espana", opciones: [] });
     }
@@ -113,7 +113,7 @@ describe("España", () => {
     expect(tito.propias).toEqual(["primera", "salmo"]);
     expect(citas("2027-01-26")).toEqual(["primera: 2 Tim 1,1-8", "salmo: Salmo 96 (95),1-2a.2b-3.7-8a.10", "aclamacion: Cf. Mt 11,25", "evangelio: Mc 3,31-35"]);
     expect(misa("2027-09-15").propias).toContain("evangelio");
-    const memorias = datos.dias.filter((item) => item.celebracion.rango === "memoria-obligatoria");
+    const memorias = datos.dias.filter((item) => item.celebracion.rango === "memoria-obligatoria" && item.fecha !== "2027-10-05");
     expect(memorias.length).toBeGreaterThan(40);
     for (const item of memorias) expect(item.misas[0]?.feria, item.fecha).toBeDefined();
   });
@@ -176,12 +176,29 @@ describe("texto de Torres Amat", () => {
     expect(opciones.find((item) => item.referencia.es === "Mc 14,1–15,47")?.episodios).toEqual(["mc-07", "mc-08"]);
   });
 
+  it("Joel, Malaquías, Daniel 6 y el salmo 42 dan el pasaje de la cita", () => {
+    expect(texto("Jl 2,12-18")[0]?.texto).toContain("de todo vuestro corazón");
+    expect(texto("Jl 3,1-5")[0]?.texto).toContain("derramaré yo mi espíritu");
+    expect(texto("Jl 4,12-21")[0]?.texto).toContain("valle de Josafat");
+    expect(texto("Mal 3,1-4")[0]?.texto).toContain("envío mi ángel");
+    expect(texto("Mal 3,1-4.23-24").at(-2)?.texto).toContain("Elias");
+    expect(texto("Dn 6,12-28")[0]?.texto).toContain("hallaron a Daniel orando");
+    expect(texto("Dn 6,12-28").at(-1)?.texto).toContain("lago de los leones");
+    expect(texto("Cant 2,8-14")[0]?.texto).toContain("La voz de mi amado");
+    expect(texto("Salmo 42 (41),2-3; 43 (42),3.4")[0]?.texto).toContain("sediento ciervo");
+  });
+
   it("sin texto hay motivo, y no se toma otro capítulo", () => {
-    const joel = opciones.filter((item) => /^(Jl|Mal) /.test(item.referencia.es));
-    expect(joel.length).toBeGreaterThan(5);
-    for (const item of joel) expect(item).toMatchObject({ estado: "sin-texto", motivo: "episodio-sin-texto" });
-    for (const item of opciones.filter((o) => /^Salmo 42 \(41\),2/.test(o.referencia.es))) expect(item).toMatchObject({ estado: "sin-texto", motivo: "texto-de-otro-salmo" });
+    const exodo = opciones.filter((item) => /^Ex 40,/.test(item.referencia.es));
+    expect(exodo.length).toBeGreaterThan(0);
+    for (const item of exodo) expect(item).toMatchObject({ estado: "sin-texto", motivo: "episodio-sin-texto" });
     for (const item of [...opciones, ...lecturas]) if (item.motivo) expect(datos.motivos[item.motivo], item.motivo).toBeDefined();
+  });
+
+  it("los motivos y las notas hablan claro, sin términos técnicos", () => {
+    const frases = [...Object.values(datos.motivos), ...Object.values(datos.notas), ...Object.values(capitulos.motivos)].flatMap((item) => [item.es, item.en]);
+    expect(frases.length).toBeGreaterThan(10);
+    for (const frase of frases) expect(frase).not.toMatch(/litcal|licen[cs]|fuente|source|torres amat|mapeo|versículos de otro/i);
   });
 
   it("el fichero de lecturas solo lleva referencias: ninguna frase de los versículos", () => {
@@ -207,7 +224,7 @@ describe("capítulos", () => {
         const lugar = `${libro.id} ${n}`;
         if (ficha?.sinTexto?.[String(n)]) {
           expect(capitulos.motivos[ficha.sinTexto[String(n)] ?? ""], lugar).toBeDefined();
-          if (lugar !== "sal 42") expect(reales, lugar).toEqual([]);
+          expect(reales, lugar).toEqual([]);
         } else expect(ficha?.capitulos[String(n)], lugar).toEqual(reales);
       }
     }

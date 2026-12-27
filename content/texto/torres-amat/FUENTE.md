@@ -22,10 +22,24 @@ Los tiempos `t` salen de las transcripciones del audio y solo existen en los epi
 - Los versículos «TEXTO OMITIDO» de PET (Levítico 2 a 7, Génesis 19 y 49, Oseas 5, Marcos 16, Apocalipsis 16), los Salmos 9, 119 y 120, Oseas 14 y Daniel 3, 13 y 14 se recuperan con el mismo método (cotejo con los facsímiles de Barcelona 1883-1884, `AI156` a `AI159`).
 - Los episodios con `"mapeo": "capitulos"` muestran los capítulos completos sin resaltado, porque la numeración de versículos de la Vulgata difiere de la de referencia. La identidad de cada capítulo se comprueba con palabras distintivas.
 
+## Episodios completados por numeración
+
+PET cuenta los versículos de algunos libros como las biblias inglesas, y el manifiesto como la hebrea. El texto estaba entero, pero los límites no casaban. Se completan con PET y la tabla `eng.json` de versification_json (MIT). El generador exige que el resultado cubra el rango del manifiesto sin huecos ni sobras.
+
+- Joel (`jl-01`) y Malaquías (`mal-01`): se renumeran al manifiesto, porque el número de capítulos es distinto (Jl 2,28-32 de PET es 3,1-5, y Mal 4 es 3,19-24).
+- Daniel 5 a 6 (`dn-04`): conserva la numeración de PET. 5,31 es el 6,1 hebreo.
+- Miqueas 1 a 4 (`miq-01`), Eclesiastés 1 a 4 (`ecl-01`) y Ezequiel 19 a 20 (`ez-08`): conservan la numeración de PET. Cada versículo va con el episodio que lo lee. Por eso Miq 5,1 y Ecl 5,1 pasan de `miq-02` y `ecl-02` al episodio anterior, y Ez 20,45-49, que faltaba, entra en `ez-09`.
+- Eclesiastés 9 a 12 (`ecl-03`): Torres Amat reparte en 15 versículos los 14 del capítulo 12.
+- Cantar 1 a 4 (`cant-01`): empieza en 1,2. El 1,1 que PET marca como omitido es el título hebreo, y la Vulgata no lo cuenta. Los otros 16 versículos son el capítulo entero de Torres Amat, cotejado con el facsímil `AI158`.
+
+## Salmo 42,1
+
+PET repite en Sal 42,1 el comienzo del salmo 41. Se corrige con la transcripción de edicionescatolicas.org (salmo 41 de la Vulgata, versículos 1 y 2). El facsímil `AI158` la respalda en un 100 % y un 89 %, y los otros diez versículos coinciden con PET.
+
 ## Qué queda sin texto
 
-Un episodio sin mapeo seguro queda sin texto. Quedan así los episodios cuyo final no coincide con el del manifiesto por la numeración de la Vulgata (Eclesiastés 1 y 3, Ezequiel 19 a 20, Daniel 5 a 6, Miqueas 1, Malaquías 1), Joel 1 (capítulos ausentes en la fuente), Éxodo 40, 1 Reyes 9 y Cantar 1 (versículos omitidos cuya numeración no coincide con la Vulgata), los episodios de Tobías 9 a 11, Judit 7 a 16 y Ester 5 a 7, cuyo capítulo 5 no lleva la adición D. El motivo de cada uno consta en `cobertura.json`.
+Un episodio sin mapeo seguro queda sin texto. Quedan así Éxodo 40 y 1 Reyes 9 (versículos omitidos cuya numeración no coincide con la Vulgata), los episodios de Tobías 9 a 11, Judit 7 a 16 y Ester 5 a 7, cuyo capítulo 5 no lleva la adición D. El motivo de cada uno consta en `cobertura.json`.
 
 ## Regenerar
 
-El generador vive fuera del repositorio, en `09_app_web/trabajo/torres-amat-herramientas/generar_texto_torres_amat.py`.
+El generador vive fuera del repositorio, en `09_app_web/trabajo/torres-amat-herramientas/generar_texto_torres_amat.py`. Después hay que ejecutar `completar_numeracion.py RUTA_REPO`, que hace lo descrito en las dos secciones anteriores. `exportar_repo.sh` ejecuta los dos.

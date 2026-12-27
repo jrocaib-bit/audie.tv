@@ -30,13 +30,26 @@ El calendario litúrgico de la Conferencia Episcopal Española se usó solo para
 - **Salmos del 8 y 9 de enero.** LitCal los da incompletos. Se toma el de la feria idéntica de después de Epifanía y el día lleva la nota `salmo-ferial`.
 - **Ciclo ferial.** Impar hasta el 27 de noviembre de 2027 y par desde el Adviento.
 
+## Motivos
+
+Los `motivos` y las `notas` son frases para leer en pantalla. Este es su detalle técnico:
+
+| Código | Qué pasa |
+|---|---|
+| `salmo-sin-versiculos` | LitCal da el salmo sin versículos |
+| `episodio-sin-texto` | No hay texto de Torres Amat revisado para ese capítulo |
+| `mapeo-no-seguro` | No hay correspondencia segura entre la cita y Torres Amat |
+| `lecturas-propias-espana` | Las lecturas propias de España no están en una fuente con licencia abierta |
+| `sin-cita-biblica` | LitCal no da cita bíblica para la aclamación. Suele ser una frase litúrgica |
+| `salmo-unido` | Torres Amat une el salmo 10 al 9 |
+| Nota `sacerdote-espana` | La segunda opción es la lectura de Hebreos que LitCal da para esa fiesta |
+| Nota `salmo-ferial` | LitCal da incompleto el salmo y se toma el de la feria idéntica de después de Epifanía |
+
 ## Qué falta
 
-- San Isidoro (26 de abril), Santiago (25 de julio), el Pilar (12 de octubre) y santa Teresa de Jesús (15 de octubre) tienen lecturas propias en España que no están en estas fuentes. Constan como no disponibles, sin poner otras en su lugar.
-- Las Témporas del 5 de octubre no están en las fuentes. Ese día figura la feria.
+- San Isidoro (26 de abril), Santiago (25 de julio), las Témporas de acción de gracias y de petición (5 de octubre), el Pilar (12 de octubre) y santa Teresa de Jesús (15 de octubre) tienen lecturas propias en España que no están en estas fuentes. Constan como no disponibles, sin poner otras en su lugar.
 - Algunos salmos llegan sin versículos («Psalm 117»). Constan como referencia incompleta.
-- Joel, Malaquías y otros capítulos no tienen texto de Torres Amat revisado. Ver `content/texto/torres-amat/FUENTE.md`.
-- El versículo 1 del salmo 42 en `sal-007.json` trae texto del salmo 41. El salmo 42 entero y las lecturas que usan ese comienzo quedan sin texto hasta corregirlo.
+- Éxodo 40 y otros capítulos no tienen texto de Torres Amat revisado. Ver `content/texto/torres-amat/FUENTE.md`.
 
 ## Regenerar
 

@@ -157,9 +157,9 @@ describe("lecturas del día", () => {
     const santiago = (await (await pedir("?fecha=2027-07-25")).json()) as LecturasDelDia;
     expect(santiago.color).toBe("rojo");
     expect(evangelio(santiago)).toMatchObject({ estado: "no-disponible", motivo: { codigo: "lecturas-propias-espana" }, opciones: [] });
-    const ceniza = (await (await pedir("?fecha=2027-02-10")).json()) as LecturasDelDia;
-    expect(ceniza.misas[0]?.lecturas[0]?.opciones[0]).toMatchObject({ referencia: "Jl 2,12-18", estado: "sin-texto", motivo: { codigo: "episodio-sin-texto", texto: expect.stringContaining("Jl 2") as string } });
-    expect(ceniza.misas[0]?.lecturas[0]?.opciones[0]?.versiculos).toBeUndefined();
+    const marta = (await (await pedir("?fecha=2027-07-29")).json()) as LecturasDelDia;
+    expect(marta.misas[0]?.lecturas[0]?.opciones[0]).toMatchObject({ referencia: "Ex 40,16-21.34-38", estado: "sin-texto", motivo: { codigo: "episodio-sin-texto", texto: expect.stringContaining("Ex 40") as string } });
+    expect(marta.misas[0]?.lecturas[0]?.opciones[0]?.versiculos).toBeUndefined();
   });
 
   it("en inglés traduce celebración y cita, y dice que no hay texto en ese idioma", async () => {
@@ -209,7 +209,7 @@ describe("capítulo", () => {
 
   it("sin texto da el motivo, y un capítulo que no existe es 404", async () => {
     vi.stubEnv("TEXTO_ACCESO", "abierto");
-    for (const [libro, capitulo, codigo] of [["jl", "2", "episodio-sin-texto"], ["sal", "10", "salmo-unido"], ["sal", "42", "texto-de-otro-salmo"]] as const) {
+    for (const [libro, capitulo, codigo] of [["ex", "40", "episodio-sin-texto"], ["sal", "10", "salmo-unido"]] as const) {
       const respuesta = await pedirCapitulo(libro, capitulo);
       expect(respuesta.status).toBe(404);
       expect(await respuesta.json()).toMatchObject({ error: "sin-texto", motivo: { codigo } });
