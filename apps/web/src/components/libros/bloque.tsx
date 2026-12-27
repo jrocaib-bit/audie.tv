@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { aplicarSubrayados, hrefEpisodioDesdeLibro, textoDeTrozos, trozosDeHtml, type BloqueLibro, type NotaLibro, type SubrayadoLibro } from "@audite/domain";
+import { aplicarSubrayados, esSeparadorEscena, hrefEpisodioDesdeLibro, textoDeTrozos, trozosDeHtml, type BloqueLibro, type NotaLibro, type SubrayadoLibro } from "@audite/domain";
 import { useMemo } from "react";
 
 type Props = {
@@ -50,7 +50,8 @@ export function BloqueTexto({ lang, bloque, subrayados, notas, marcado, activo, 
     if (trozo.em) return <em key={indice} {...comunes} className={clase}>{trozo.texto}</em>;
     return <span key={indice} {...comunes} className={clase}>{trozo.texto}</span>;
   });
-  const clase = bloque.tipo === "pasaje" ? "lector-pasaje" : bloque.tipo === "subtitulo" ? "lector-subtitulo" : "";
+  const separador = esSeparadorEscena(bloque);
+  const clase = bloque.tipo === "pasaje" ? "lector-pasaje" : bloque.tipo === "subtitulo" ? "lector-subtitulo" : separador ? "lector-separador" : "";
   return (
     <div
       id={bloque.id}
@@ -58,6 +59,7 @@ export function BloqueTexto({ lang, bloque, subrayados, notas, marcado, activo, 
       data-largo={largo}
       data-activo={activo ? "1" : "0"}
       {...(marcado ? { "data-marcador": bloque.id } : {})}
+      {...(separador ? { "data-separador": "" } : {})}
       className="lector-bloque"
       onClick={(evento) => {
         const objetivo = evento.target as HTMLElement;

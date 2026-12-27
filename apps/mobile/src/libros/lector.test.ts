@@ -28,12 +28,24 @@ describe("temas del lector", () => {
   });
 });
 
+const conTexto = (tipo: "parrafo" | "pasaje" | "subtitulo", texto = "Una frase.") => ({ tipo, texto, referencias: [] });
+
 describe("métricas de página", () => {
   it("la sangría solo va en un párrafo tras otro párrafo", () => {
-    expect(llevaSangria({ tipo: "parrafo" }, { tipo: "parrafo" })).toBe(true);
-    expect(llevaSangria({ tipo: "parrafo" }, undefined)).toBe(false);
-    expect(llevaSangria({ tipo: "parrafo" }, { tipo: "subtitulo" })).toBe(false);
-    expect(llevaSangria({ tipo: "pasaje" }, { tipo: "parrafo" })).toBe(false);
+    expect(llevaSangria(conTexto("parrafo"), conTexto("parrafo"))).toBe(true);
+    expect(llevaSangria(conTexto("parrafo"), undefined)).toBe(false);
+    expect(llevaSangria(conTexto("parrafo"), conTexto("subtitulo"))).toBe(false);
+    expect(llevaSangria(conTexto("pasaje"), conTexto("parrafo"))).toBe(false);
+  });
+  it("ni el separador de escena ni el párrafo que lo sigue llevan sangría", () => {
+    const separador = conTexto("parrafo", "*");
+    expect(llevaSangria(separador, conTexto("parrafo"))).toBe(false);
+    expect(llevaSangria(conTexto("parrafo"), separador)).toBe(false);
+  });
+  it("un asterisco dentro de una frase no quita la sangría", () => {
+    const frase = conTexto("parrafo", "Una frase con * dentro.");
+    expect(llevaSangria(frase, conTexto("parrafo"))).toBe(true);
+    expect(llevaSangria(conTexto("parrafo"), frase)).toBe(true);
   });
   it("la cabecera crece con las líneas del título y con el tamaño", () => {
     expect(altoCabecera(3, 18)).toBeGreaterThan(altoCabecera(1, 18));

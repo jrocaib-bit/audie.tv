@@ -26,6 +26,11 @@ export type BloqueLibro = {
   referencias: ReferenciaLibro[];
 };
 
+/** Separador de escena: un párrafo cuyo único texto es `*`. Un asterisco dentro de una frase no lo es. */
+export function esSeparadorEscena(bloque: Pick<BloqueLibro, "tipo" | "texto" | "referencias">): boolean {
+  return bloque.tipo === "parrafo" && bloque.texto.trim() === "*" && bloque.referencias.length === 0;
+}
+
 export type CapituloLibro = {
   id: string;
   tipo: TipoCapitulo;
