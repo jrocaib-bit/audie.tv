@@ -4,7 +4,7 @@ import axe from "axe-core";
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { LecturasDelDia, VersiculoLectura } from "@audite/domain";
+import { destinoTrasEntrar, type LecturasDelDia, type VersiculoLectura } from "@audite/domain";
 
 const estado = vi.hoisted(() => ({ busqueda: "", avisar: new Set<() => void>(), player: { episodeId: null as string | null, status: "idle", globalTime: 0 }, toggle: vi.fn(), playEpisode: vi.fn(), push: vi.fn() }));
 
@@ -96,18 +96,72 @@ describe("lecturas del día", () => {
     expect(await violaciones(container)).toEqual([]);
   }, 20000);
 
-  it.each([[null, "sin-sesion", "Entrar", "/es/entrar"], ["gratis", "sin-permiso", "Prueba 7 días gratis", "/es/membresia"]] as const)("con cuenta %s se ven las citas y una sola salida", async (cuenta, motivo, boton, destino) => {
-    mock(cuenta);
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
+  it("sin sesión se ven las citas y un aviso para leerlas con una cuenta gratis, que vuelve a la misma lectura", async () => {
+    mock(null);
     const { container } = await abrirDia(HOY);
-    expect(container.querySelectorAll("[data-bloqueo]")).toHaveLength(1);
-    expect(container.querySelector(`[data-bloqueo="${motivo}"]`)).toBeTruthy();
-    expect(screen.getByRole("link", { name: boton }).getAttribute("href")).toBe(destino);
+    const aviso = container.querySelectorAll<HTMLElement>("[data-bloqueo]");
+    expect(aviso).toHaveLength(1);
+    expect(aviso[0]!.dataset.bloqueo).toBe("sin-sesion");
+    expect(aviso[0]!.textContent).toContain("Con una cuenta gratis lees las lecturas de la misa de cada día. No hace falta suscripción.");
+    expect(aviso[0]!.textContent).not.toMatch(/Premium|7 días/);
+    const next = (enlace: Element) => new URL(enlace.getAttribute("href")!, "https://audite.tv").searchParams.get("next");
+    expect(next(screen.getByRole("link", { name: "Crear cuenta gratis o entrar" }))).toBe(`/es/lecturas?fecha=${HOY}&misa=dia`);
+    expect(next(screen.getByRole("link", { name: "Crea tu cuenta gratis o entra para leerla: Mc 4,1-20" }))).toBe(`/es/lecturas?fecha=${HOY}&misa=dia&lectura=3`);
+    expect(await violaciones(container)).toEqual([]);
     expect(screen.getByText("Mc 4,1-20")).toBeTruthy();
     expect(container.querySelector(".lectura-versiculo")).toBeNull();
     expect(screen.queryByTestId("aviso-fuente")).toBeNull();
     // Sin acceso, escuchar lleva a la ficha pública.
-    expect(container.querySelector('[data-lectura="evangelio"] a')?.getAttribute("href")).toBe("/es/oir/mc-02");
+    expect(within(container.querySelector<HTMLElement>('[data-lectura="evangelio"]')!).getByRole("link", { name: /^Escuchar/ }).getAttribute("href")).toBe("/es/oir/mc-02");
+  });
+
+  it("con una cuenta gratuita se lee todo, sin avisos, y el botón de escuchar dice que es Premium", async () => {
+    mock("gratis");
+    vi.stubEnv("AUDIO_GRATIS", "heb-04");
+    const { container } = await abrirDia(HOY);
+    expect(container.querySelector("[data-bloqueo], [data-estado]")).toBeNull();
+    expect(container.querySelectorAll("[data-lectura] .lectura-cuerpo")).toHaveLength(3);
+    const escuchar = container.querySelector('[data-lectura="evangelio"] a')!;
+    expect(escuchar.textContent).toBe("Escuchar el episodio · Premium");
+    expect(escuchar.getAttribute("href")).toMatch(/^\/es\/oir\/mc-02/);
+    cleanup();
+    // Control: con suscripción o con un episodio gratuito no lo dice y va al reproductor.
+    vi.stubEnv("AUDIO_GRATIS", "mc-02");
+    const gratis = (await abrirDia(HOY)).container.querySelector('[data-lectura="evangelio"] a')!;
+    expect([gratis.textContent, gratis.getAttribute("href")]).toEqual(["Escuchar el episodio", "/ahora?e=mc-02"]);
+  });
+
+  it("si no se puede comprobar la cuenta, deja reintentar y no pide registrarse", async () => {
+    mock("gratis");
+    vi.stubGlobal("fetch", vi.fn(async (ruta: string) => {
+      vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
+      return lecturasGET(new Request(`http://audite.test${ruta}`, { headers: { authorization: "Bearer x" } }));
+    }));
+    const { container } = await abrirDia(HOY);
+    expect(container.querySelector("[data-bloqueo]")!.textContent).toBe("No hemos podido comprobar tu cuenta.Reintentar");
+    expect(container.querySelector('a[href*="/entrar"], .lectura-versiculo')).toBeNull();
+  });
+
+  it("al volver de entrar abre la misa, la lectura y la opción en las que se estaba, y otro día empieza de cero", async () => {
+    // Sin sesión: vigilia de Pentecostés, segunda opción de la primera lectura.
+    await abrirDia("2027-05-15");
+    fireEvent.click(within(screen.getByRole("group", { name: "Misas de este día" })).getByRole("button", { name: /vigilia/i }));
+    const primera = document.querySelector<HTMLElement>('[data-lectura="primera"]')!;
+    fireEvent.click(within(within(primera).getByRole("group")).getAllByRole("button")[1]!);
+    const cita = within(primera).getByRole("heading").textContent;
+    const enlace = within(primera).getByRole("link", { name: /^Crea tu cuenta gratis/ });
+    const vuelta = destinoTrasEntrar(new URL(enlace.getAttribute("href")!, "https://audite.tv").searchParams.get("next"));
+    expect(vuelta).toBe("/es/lecturas?fecha=2027-05-15&misa=vigilia&lectura=1&opcion=2");
+    cleanup();
+    mock("gratis");
+    ir(vuelta.split("?")[1]!);
+    render(<LecturasDia lang="es" hoy={HOY} rango={RANGO} />);
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+    expect(within(screen.getByRole("group", { name: "Misas de este día" })).getByRole("button", { name: /vigilia/i }).getAttribute("aria-pressed")).toBe("true");
+    expect(document.activeElement?.textContent).toBe(cita);
+    expect(document.querySelector('[data-lectura="primera"] .lectura-versiculo')).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Semana siguiente" }));
+    expect(estado.busqueda).toBe("fecha=2027-05-22");
   });
 
   it("la tira, el calendario y Hoy cambian de día sin salir del rango", async () => {

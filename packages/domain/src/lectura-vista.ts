@@ -208,12 +208,28 @@ export function elegirOpcion(lecturas: readonly LecturaServida[], eleccion: Elec
   return salida;
 }
 
-/** Motivo por el que quien lee no ve el texto de la misa, o null si no hay ninguna lectura bloqueada. */
-export function bloqueoDeMisa(misa: Pick<MisaServida, "lecturas">): "sin-sesion" | "sin-permiso" | "temporal" | null {
+/**
+ * Motivo por el que quien lee no ve el texto de la misa, o null si no hay ninguna lectura bloqueada. Con cuenta las
+ * lecturas del día son gratis, así que solo falta entrar o ha fallado algo. `sin-permiso` queda en copias antiguas de
+ * la app, de cuando pedían suscripción: también es `temporal`, porque se arregla volviendo a pedirlas.
+ */
+export function bloqueoDeMisa(misa: Pick<MisaServida, "lecturas">): "sin-sesion" | "temporal" | null {
   const codigos = new Set(misa.lecturas.flatMap((lectura) => lectura.opciones).filter((opcion) => opcion.estado === "bloqueada").map((opcion) => opcion.motivo?.codigo));
   if (codigos.size === 0) return null;
-  if (codigos.has("sin-sesion")) return "sin-sesion";
-  return codigos.has("sin-permiso") ? "sin-permiso" : "temporal";
+  return codigos.has("sin-sesion") ? "sin-sesion" : "temporal";
+}
+
+type LugarPedido = { misa?: string | null; lectura?: string | null; opcion?: string | null };
+
+/** Misa, lectura y opción de la dirección, si existen ese día. Lo que no existe se ignora y el día se abre como siempre. */
+export function lugarInicial(misas: readonly MisaServida[], pedido: LugarPedido): { misaId: string; lectura: number | null; eleccion: Eleccion } {
+  const pedida = misas.find((misa) => misa.id === pedido.misa);
+  const misa = pedida ?? misaInicial(misas);
+  const posicion = Number(pedido.lectura) - 1;
+  const lectura = !pedido.misa || pedida ? misa?.lecturas[posicion] : undefined;
+  if (!misa || !lectura) return { misaId: misa?.id ?? "", lectura: null, eleccion: {} };
+  const opcion = Number(pedido.opcion) - 1;
+  return { misaId: misa.id, lectura: posicion, eleccion: opcion > 0 && lectura.opciones[opcion] ? elegirOpcion(misa.lecturas, {}, lectura.id, opcion) : {} };
 }
 
 /** Motivo común de una misa sin ninguna cita (Témporas), para decirlo una vez. Null si hay algo que leer. */
@@ -411,6 +427,10 @@ const TEXTOS_ES = {
   error: "Las lecturas no han cargado.",
   errorCapitulo: "El capítulo no ha cargado.",
   reintentar: "Reintentar",
+  registro: "Con una cuenta gratis lees las lecturas de la misa de cada día. No hace falta suscripción.",
+  registroAccion: "Crear cuenta gratis o entrar",
+  registroLectura: "Crea tu cuenta gratis o entra para leerla",
+  soloPremium: (texto: string) => `${texto} · Premium`,
   sinSesion: "Entra en tu cuenta para leer el texto.",
   entrar: "Entrar",
   sinPermiso: "El texto llega con Audite Premium.",
@@ -477,6 +497,10 @@ const TEXTOS_EN: TextosLectura = {
   error: "The readings could not be loaded.",
   errorCapitulo: "The chapter could not be loaded.",
   reintentar: "Try again",
+  registro: "With a free account you can read the Mass readings of every day. No subscription needed.",
+  registroAccion: "Create a free account or sign in",
+  registroLectura: "Create your free account or sign in to read it",
+  soloPremium: (texto) => `${texto} · Premium`,
   sinSesion: "Sign in to read the text.",
   entrar: "Sign in",
   sinPermiso: "The text comes with Audite Premium.",

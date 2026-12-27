@@ -11,7 +11,8 @@ import {
   fechaLarga,
   fechaPedida,
   fechaSinDia,
-  misaInicial,
+  hrefEntrarConNext,
+  lugarInicial,
   motivoDeMisaVacia,
   nombreDeColor,
   nombreDeLectura,
@@ -19,6 +20,7 @@ import {
   nombreDeRango,
   rotulosDelIndice,
   rutaLecturas,
+  rutaLugarLectura,
   sumarDias,
   textosLectura,
   textosPanel,
@@ -62,6 +64,8 @@ export function LecturasDia({ lang, hoy, rango }: { lang: IdiomaLectura; hoy: st
   const irADia = (dia: string) => {
     setCalendario(false);
     const nuevos = new URLSearchParams(parametros.toString());
+    // La misa y la lectura eran del día anterior.
+    for (const clave of ["misa", "lectura", "opcion"]) nuevos.delete(clave);
     nuevos.set("fecha", dia);
     window.history.pushState(null, "", `?${nuevos.toString()}`);
   };
@@ -129,8 +133,14 @@ export function LecturasDia({ lang, hoy, rango }: { lang: IdiomaLectura; hoy: st
 
 function Dia({ dia, lang, tamano, onReintentar }: { dia: LecturasDelDia; lang: IdiomaLectura; tamano: number; onReintentar: () => void }) {
   const tx = textosLectura(lang);
-  const [misaId, setMisaId] = useState(() => misaInicial(dia.misas)?.id ?? "");
-  const [eleccion, setEleccion] = useState<Eleccion>({});
+  const parametros = useSearchParams();
+  // Al volver de entrar en la cuenta, la dirección trae la misa y la lectura en las que se estaba.
+  const [inicio] = useState(() => lugarInicial(dia.misas, { misa: parametros.get("misa"), lectura: parametros.get("lectura"), opcion: parametros.get("opcion") }));
+  const [misaId, setMisaId] = useState(inicio.misaId);
+  const [eleccion, setEleccion] = useState<Eleccion>(inicio.eleccion);
+  useEffect(() => {
+    if (inicio.lectura !== null) irALectura(inicio.lectura);
+  }, [inicio]);
   const misa = dia.misas.find((item) => item.id === misaId) ?? dia.misas[0];
   const rango = nombreDeRango(dia.celebracion.rango, lang);
   const color = misa?.color ?? dia.color;
@@ -141,6 +151,11 @@ function Dia({ dia, lang, tamano, onReintentar }: { dia: LecturasDelDia; lang: I
   const { fila, lados, medir, mover } = useFila(rotulos.join("|"));
   const bloqueo = misa ? bloqueoDeMisa(misa) : null;
   const hayTexto = lecturas.some((lectura) => lectura.opciones.some((opcion) => opcion.versiculos));
+  /** Acceso que devuelve a esta misa y, si se dice cuál, a esa lectura con la opción elegida. */
+  const entrarY = (i: number | null) => {
+    const elegida = i === null ? 0 : (eleccion[lecturas[i]?.id ?? ""] ?? 0);
+    return hrefEntrarConNext(lang, rutaLugarLectura(lang, { fecha: dia.fecha, misa: misa?.id, ...(i === null ? {} : { lectura: i + 1 }), ...(elegida > 0 ? { opcion: elegida + 1 } : {}) }));
+  };
   const sinIdioma = lang === "en" && !hayTexto && lecturas.some((lectura) => lectura.opciones.some((opcion) => opcion.motivo?.codigo === "idioma-sin-texto"));
 
   return (
@@ -165,7 +180,7 @@ function Dia({ dia, lang, tamano, onReintentar }: { dia: LecturasDelDia; lang: I
         </div>
       ) : null}
 
-      {bloqueo ? <div className="mt-4"><AvisoCuenta motivo={bloqueo} lang={lang} onReintentar={onReintentar} /></div> : null}
+      {bloqueo ? <div className="mt-4"><AvisoCuenta motivo={bloqueo} lang={lang} onReintentar={onReintentar} registro={entrarY(visible > 0 ? visible : null)} /></div> : null}
       {sinIdioma ? <p className="mt-4"><Link className="lectura-boton" href={`/es/lecturas?fecha=${dia.fecha}`}>{tx.leerEnEspanol}</Link></p> : null}
 
       {vacia ? <p className="mt-6 max-w-[62ch] text-lg" data-estado="no-disponible">{vacia}</p> : null}
@@ -191,6 +206,7 @@ function Dia({ dia, lang, tamano, onReintentar }: { dia: LecturasDelDia; lang: I
           elegida={eleccion[lectura.id] ?? 0}
           lang={lang}
           tamano={tamano}
+          entrar={entrarY(i)}
           onElegir={(opcion) => setEleccion((previa) => elegirOpcion(lecturas, previa, lectura.id, opcion))}
           anterior={rotulos[i - 1]}
           siguiente={rotulos[i + 1]}
@@ -201,7 +217,7 @@ function Dia({ dia, lang, tamano, onReintentar }: { dia: LecturasDelDia; lang: I
   );
 }
 
-function Lectura({ lectura, indice, elegida, lang, tamano, onElegir, anterior, siguiente }: { lectura: LecturaServida; indice: number; elegida: number; lang: IdiomaLectura; tamano: number; onElegir: (opcion: number) => void; anterior?: string; siguiente?: string }) {
+function Lectura({ lectura, indice, elegida, lang, tamano, entrar, onElegir, anterior, siguiente }: { lectura: LecturaServida; indice: number; elegida: number; lang: IdiomaLectura; tamano: number; entrar: string; onElegir: (opcion: number) => void; anterior?: string; siguiente?: string }) {
   const tx = textosLectura(lang);
   const opcion = lectura.opciones[elegida] ?? lectura.opciones[0];
   const nombre = nombreDeLectura(lectura.tipo, lang);
@@ -227,11 +243,15 @@ function Lectura({ lectura, indice, elegida, lang, tamano, onElegir, anterior, s
           {opcion.otraRecension ? <p className="lectura-suave mt-1 text-sm">{tx.recension}</p> : null}
           <div className="mt-3"><Versiculos versiculos={opcion.versiculos} audio={opcion.audio} lang={lang} tamano={tamano} /></div>
         </>
+      ) : opcion?.estado === "bloqueada" && motivo?.codigo === "sin-sesion" ? (
+        <p className="mt-1" data-estado="bloqueada">
+          <Link href={entrar} className="lectura-opcion inline-flex items-center" aria-label={`${tx.registroLectura}: ${opcion.referencia}`}>{tx.registroLectura}</Link>
+        </p>
       ) : (
         <p className="lectura-suave mt-3" data-estado={opcion?.estado ?? lectura.estado}>{opcion?.estado === "bloqueada" ? tx.bloqueada : (motivo?.texto ?? tx.noDisponible)}</p>
       )}
       <div className="mt-6 flex flex-wrap items-center gap-2">
-        {opcion ? <EnlacesEscuchar episodios={entradasDeAudio(opcion.episodios, opcion.versiculos)} abierto={Boolean(opcion.versiculos)} lang={lang} nombre={opcion.referencia} /> : null}
+        {opcion ? <EnlacesEscuchar episodios={entradasDeAudio(opcion.episodios, opcion.versiculos)} abierto={Boolean(opcion.versiculos)} cerrados={opcion.audioCerrado} lang={lang} nombre={opcion.referencia} /> : null}
         {anterior ? <button type="button" className="lectura-boton" aria-label={`${tx.lecturaAnterior}: ${anterior}`} onClick={() => irALectura(indice - 1)}>← {anterior}</button> : null}
         {siguiente ? <button type="button" className="lectura-boton" aria-label={`${tx.lecturaSiguiente}: ${siguiente}`} onClick={() => irALectura(indice + 1)}>{siguiente} →</button> : null}
       </div>

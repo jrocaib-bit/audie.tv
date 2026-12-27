@@ -5,6 +5,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
 import { filaPreferenciaCorreo, plataformaCliente } from "@audite/domain";
 import { aplicarEnlaceAuth, supabaseApp } from "../../auth";
+import { tomarVuelta } from "../../lecturas/vuelta";
 import { medir } from "../../medicion";
 import { useMobileLibrary } from "../../state";
 
@@ -28,7 +29,10 @@ export default function Callback() {
         await remoto.from("email_preferencias").upsert(filaPreferenciaCorreo(userId, consentimiento));
         medir("signup_confirmed", { form_id: "alta_entrar", cta_id: "alta_magic_link", ubicacion: "callback", idioma, plataforma: plataformaCliente(Platform.OS) });
       }
-      router.replace("/");
+      // Si se entró desde las lecturas del día, se vuelve a la misma. Si su pantalla sigue abierta debajo, a ella.
+      const vuelta = await tomarVuelta(AsyncStorage);
+      if (vuelta) router.dismissTo(vuelta);
+      else router.replace("/");
     })();
   }, [idioma, params.code, params.token_hash, params.type, router]);
   return null;

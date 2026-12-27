@@ -2,20 +2,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CapituloLectura, LecturasDelDia } from "@audite/domain";
 
-const doble = vi.hoisted(() => ({ email: "ana@audite.tv", status: "none", llamadas: 0 }));
+type Fallo = { status?: number } | "excepcion" | null;
+const doble = vi.hoisted(() => ({ email: "ana@audite.tv", status: "none", anonima: false, fallo: null as Fallo, falloSuscripcion: false, llamadas: 0 }));
 
 vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
     auth: {
       getUser: async () => {
         doble.llamadas += 1;
-        return { data: { user: { id: "usuario-1", email: doble.email } }, error: null };
+        if (doble.fallo === "excepcion") throw new Error("sin red");
+        if (doble.fallo) return { data: { user: null }, error: doble.fallo };
+        return { data: { user: { id: "usuario-1", email: doble.email, is_anonymous: doble.anonima } }, error: null };
       },
     },
-    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { status: doble.status }, error: null }) }) }) }),
+    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => (doble.falloSuscripcion ? { data: null, error: { message: "caída" } } : { data: { status: doble.status }, error: null }) }) }) }),
   }),
 }));
 
+import { GET as audioGET } from "../audio/[id]/route";
 import { GET as capituloGET } from "../biblia/[libro]/[capitulo]/route";
 import { GET as textoGET } from "../texto/[id]/route";
 import { GET } from "./route";
@@ -30,7 +34,7 @@ const FERIA = "?fecha=2027-01-27";
 const FRASE_EVANGELIO = "enseñar cerca del mar";
 
 beforeEach(() => {
-  Object.assign(doble, { email: "ana@audite.tv", status: "none", llamadas: 0 });
+  Object.assign(doble, { email: "ana@audite.tv", status: "none", anonima: false, fallo: null, falloSuscripcion: false, llamadas: 0 });
   vi.stubEnv("NODE_ENV", "test");
   vi.stubEnv("TEXTO_BIBLICO_ACTIVO", "1");
   vi.stubEnv("TEXTO_ACCESO", "");
@@ -95,12 +99,6 @@ describe("lecturas del día", () => {
       }
     }
     expect(frases).toBeGreaterThan(300);
-  });
-
-  it("sin suscripción responde sin-permiso en cada lectura", async () => {
-    const dia = (await (await pedir(FERIA, "token")).json()) as LecturasDelDia;
-    expect(evangelio(dia)?.opciones[0]).toMatchObject({ estado: "bloqueada", motivo: { codigo: "sin-permiso" } });
-    expect(conTexto(dia)).toEqual([]);
   });
 
   it("abre solo la lectura cuyo episodio es gratis", async () => {
@@ -180,6 +178,145 @@ describe("lecturas del día", () => {
     const dia = (await (await pedir(`${FERIA}&lang=en`)).json()) as LecturasDelDia;
     expect(evangelio(dia)?.opciones[0]).toMatchObject({ referencia: "Mark 4:1-20", estado: "sin-texto", motivo: { codigo: "idioma-sin-texto" } });
     expect(conTexto(dia)).toEqual([]);
+  });
+});
+
+describe("gratis con una cuenta registrada", () => {
+  const FRASE_CAPITULO = "Moisés";
+  const opciones = (dia: LecturasDelDia) => dia.misas.flatMap((m) => m.lecturas).flatMap((l) => l.opciones);
+  const pedirTexto = (id: string, token?: string, query = "") => textoGET(new Request(`http://audite.test/api/texto/${id}${query}`, { headers: cabeceras(token) }), { params: Promise.resolve({ id }) });
+  const pedirAudio = (id: string, token?: string) => audioGET(new Request(`http://audite.test/api/audio/${id}`, { headers: cabeceras(token) }), { params: Promise.resolve({ id }) });
+
+  it("sin suscripción se leen los 370 días enteros, con todas sus misas, alternativas y formas breves", async () => {
+    let clases = new Set<string>();
+    for (let i = 0; i < 370; i += 1) {
+      const fecha = new Date(Date.UTC(2026, 11, 27 + i)).toISOString().slice(0, 10);
+      const dia = (await (await pedir(`?fecha=${fecha}`, "token")).json()) as LecturasDelDia;
+      for (const opcion of opciones(dia)) {
+        clases = clases.add(opcion.clase);
+        expect(opcion.versiculos?.length, `${fecha} ${opcion.referencia}`).toBeGreaterThan(0);
+      }
+    }
+    expect(clases).toEqual(new Set(["principal", "alternativa", "breve"]));
+  }, 60000);
+
+  it("da igual cómo estén AUDIO_ACCESO y TEXTO_ACCESO, y sin cuenta ninguna combinación lo abre", async () => {
+    for (const audio of ["", "suscripcion", "internos", "otra-cosa"]) {
+      for (const texto of ["", "como-audio", "suscripcion", "otra-cosa"]) {
+        vi.stubEnv("AUDIO_ACCESO", audio);
+        vi.stubEnv("TEXTO_ACCESO", texto);
+        expect(await (await pedir(FERIA, "token")).text(), `${audio} ${texto}`).toContain(FRASE_EVANGELIO);
+        expect(await (await pedir(FERIA)).text(), `${audio} ${texto}`).not.toContain('"versiculos"');
+      }
+    }
+  });
+
+  it("una cuenta anónima no cuenta como registrada, aunque tenga suscripción", async () => {
+    doble.anonima = true;
+    doble.status = "active";
+    const crudo = await (await pedir(FERIA, "token")).text();
+    expect(crudo).not.toContain('"versiculos"');
+    expect(evangelio(JSON.parse(crudo) as LecturasDelDia)?.opciones[0]?.motivo?.codigo).toBe("sin-sesion");
+  });
+
+  it("un token que no vale se trata como sin sesión, y un fallo del servicio de cuentas no abre nada", async () => {
+    const casos: [Fallo, string][] = [
+      [{ status: 401 }, "sin-sesion"],
+      [{ status: 403 }, "sin-sesion"],
+      [{ status: 0 }, "no-disponible"],
+      [{}, "no-disponible"],
+      [{ status: 429 }, "no-disponible"],
+      [{ status: 503 }, "no-disponible"],
+      ["excepcion", "no-disponible"],
+    ];
+    for (const [fallo, codigo] of casos) {
+      doble.fallo = fallo;
+      const respuesta = await pedir(FERIA, "token");
+      const crudo = await respuesta.text();
+      expect(respuesta.headers.get("cache-control")).toBe("private, no-store");
+      expect(crudo, JSON.stringify(fallo)).not.toContain('"versiculos"');
+      for (const opcion of opciones(JSON.parse(crudo) as LecturasDelDia)) expect(opcion.motivo?.codigo, JSON.stringify(fallo)).toBe(codigo);
+    }
+    doble.fallo = null;
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
+    expect(await (await pedir(FERIA, "token")).text()).not.toContain('"versiculos"');
+    // Control: con la cuenta bien, sí.
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "clave-de-prueba");
+    expect(await (await pedir(FERIA, "token")).text()).toContain(FRASE_EVANGELIO);
+  });
+
+  it("solo vale el token de la cabecera Authorization", async () => {
+    for (const headers of [{ cookie: "sb-access-token=token" }, { authorization: "token" }, { authorization: "Basic token" }, { authorization: "Bearer " }, { "x-user-id": "usuario-1" }] as Record<string, string>[]) {
+      const crudo = await (await GET(new Request(`http://audite.test/api/lecturas${FERIA}&token=token&access_token=token`, { headers }))).text();
+      expect(crudo, JSON.stringify(headers)).not.toContain('"versiculos"');
+    }
+  });
+
+  it("en producción, mock no abre nada", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    for (const tipo of ["gratis", "premium"]) {
+      expect(await (await pedir(`${FERIA}&mock=${tipo}`)).text()).not.toContain('"versiculos"');
+      expect(await (await GET(new Request(`http://audite.test/api/lecturas${FERIA}`, { headers: { "x-texto-mock": tipo } }))).text()).not.toContain('"versiculos"');
+    }
+    // Control: fuera de producción el mock sí abre.
+    vi.stubEnv("NODE_ENV", "test");
+    expect(await (await pedir(`${FERIA}&mock=gratis`)).text()).toContain(FRASE_EVANGELIO);
+  });
+
+  it("la misma cuenta sigue sin capítulos, sin textos de episodio y sin audio de pago", async () => {
+    // Marcos 4 está en la lectura del día, y ni así se abre su episodio ni su capítulo.
+    expect(await (await pedir(FERIA, "token")).text()).toContain(FRASE_EVANGELIO);
+    for (const respuesta of [await pedirCapitulo("ex", "3", "token"), await pedirCapitulo("mc", "4", "token"), await pedirTexto("ex-01", "token"), await pedirTexto("mc-02", "token"), await pedirAudio("ex-01", "token")]) {
+      expect(respuesta.status).toBe(403);
+      expect(respuesta.headers.get("cache-control")).toBe("no-store");
+      const crudo = await respuesta.text();
+      expect(crudo).not.toContain('"versiculos"');
+      expect(crudo).toContain("sin-permiso");
+    }
+    // Control: con suscripción sí se abren.
+    doble.status = "active";
+    expect(await (await pedirCapitulo("ex", "3", "token")).text()).toContain(FRASE_CAPITULO);
+    expect((await pedirTexto("ex-01", "token")).status).toBe(200);
+  });
+
+  it("los parámetros de más no cambian los pasajes, y una fecha con algo pegado se rechaza", async () => {
+    const limpio = await (await pedir(FERIA, "token")).text();
+    for (const extra of ["episodio=ex-01", "episodios=ex-01,ex-02", "libro=ex&capitulo=3", "ref=Ex+3", "tramos=[{\"episodio\":\"ex-01\"}]", "desde=1&hasta=99", "id=ex-01", "misa=vigilia&lectura=99", "fecha=2027-03-27", "lang=../../ex", "audioId=ex-3"]) {
+      const respuesta = await pedir(`${FERIA}&${extra}`, "token");
+      expect(await respuesta.text(), extra).toBe(limpio);
+    }
+    for (const mala of ["2027-01-27/../../ex", "2027-01-27%00", "2027-01-27%0A", "../ex-01", "ex-01", "2027-01-27,2027-01-28", "*"]) {
+      const respuesta = await pedir(`?fecha=${mala}`, "token");
+      expect(respuesta.status, mala).toBe(400);
+      expect(await respuesta.json()).toEqual({ error: "fecha-invalida" });
+    }
+  });
+
+  it("ninguna respuesta se puede guardar en una caché compartida", async () => {
+    for (const [query, token] of [[FERIA, "token"], [FERIA, undefined], [`${FERIA}&lang=en`, "token"]] as const) {
+      expect((await pedir(query, token)).headers.get("cache-control")).toBe("private, no-store");
+    }
+    for (const query of ["?fecha=mal", "?fecha=2030-01-01"]) expect((await pedir(query, "token")).headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("leer gratis no dice que el audio lo sea: marca los episodios que /api/audio negaría", async () => {
+    const audioDe = async (token?: string) => evangelio((await (await pedir(FERIA, token)).json()) as LecturasDelDia)?.opciones[0]?.audioCerrado;
+    expect(await audioDe("token")).toEqual(["mc-02"]);
+    // Con un episodio ya grabado, coincide con lo que contesta /api/audio.
+    const domingo = evangelio((await (await pedir("?fecha=2026-12-27", "token")).json()) as LecturasDelDia)?.opciones[0];
+    expect(domingo).toMatchObject({ estado: "texto", audioCerrado: ["lc-02"] });
+    expect((await pedirAudio("lc-02", "token")).status).toBe(403);
+    expect(await audioDe()).toEqual(["mc-02"]);
+    doble.status = "active";
+    expect(await audioDe("token")).toBeUndefined();
+    // Si no se sabe si hay suscripción, no se afirma nada y el texto sigue abierto.
+    doble.falloSuscripcion = true;
+    expect(await audioDe("token")).toBeUndefined();
+    expect(await (await pedir(FERIA, "token")).text()).toContain(FRASE_EVANGELIO);
+    Object.assign(doble, { status: "none", falloSuscripcion: false });
+    vi.stubEnv("AUDIO_GRATIS", "mc-02");
+    expect(await audioDe("token")).toBeUndefined();
+    expect(await audioDe()).toBeUndefined();
   });
 });
 

@@ -42,6 +42,8 @@ export type OpcionServida = {
   otraRecension?: true;
   versiculos?: VersiculoLectura[];
   sincronizado?: boolean;
+  /** Episodios de esta lectura cuyo audio no entra en la cuenta que la pide. Leer es gratis con cuenta; escuchar, no siempre. */
+  audioCerrado?: string[];
   audio: AudioLectura | null;
 };
 

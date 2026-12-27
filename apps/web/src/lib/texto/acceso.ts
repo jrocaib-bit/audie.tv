@@ -6,10 +6,12 @@
  *   - como-audio (por defecto): mismas reglas que el audio del episodio. Quien puede escuchar, puede leer.
  *   - suscripcion: solo `subscription_status = active`.
  *   - abierto: sin comprobación. Solo para pruebas.
+ *
+ * Las lecturas de la misa son la excepción: con cualquier cuenta registrada se leen gratis (`crearDecisorLecturas`).
  */
 import "server-only";
 import { esAudioGratis, puedeEscuchar, type UsuarioAudio } from "@/lib/audio-acceso";
-import { audioPideSuscripcion, clienteServicio, tokenDePeticion, usuarioDeToken } from "@/lib/sesion-servidor";
+import { audioPideSuscripcion, clienteServicio, cuentaRegistrada, tokenDePeticion, usuarioDeToken, type CuentaRegistrada } from "@/lib/sesion-servidor";
 
 export type ModoAccesoTexto = "como-audio" | "suscripcion" | "abierto";
 export type DecisionTexto = { permitido: true } | { permitido: false; estado: 401 | 403 | 503; error: string };
@@ -70,6 +72,46 @@ export function crearDecisor(request: Request): (id: string) => Promise<Decision
       return obtenido.subscriptionStatus === "active" ? { permitido: true } : negado(403, "sin-permiso");
     }
     return puedeEscuchar(obtenido, process.env.AUDIO_ACCESO, process.env.AUDIO_EMAILS_PERMITIDOS) ? { permitido: true } : negado(403, "sin-permiso");
+  };
+}
+
+async function cuentaDeLecturas(request: Request): Promise<CuentaRegistrada | DecisionTexto> {
+  const simulado = usuarioSimulado(request);
+  if (simulado) return { usuario: simulado };
+  const token = tokenDePeticion(request);
+  if (!token) return negado(401, "sin-sesion");
+  const cliente = clienteServicio();
+  if (!cliente) return negado(503, "no-disponible");
+  const cuenta = await cuentaRegistrada(cliente, token, audioPideSuscripcion());
+  if (cuenta === "sin-sesion") return negado(401, "sin-sesion");
+  return cuenta === "no-disponible" ? negado(503, "no-disponible") : cuenta;
+}
+
+export type DecisorLecturas = {
+  /** Texto: abierto con cuenta registrada, sea cual sea TEXTO_ACCESO o AUDIO_ACCESO. Sin ella, lo gratuito de siempre. */
+  texto: (id: string) => Promise<DecisionTexto>;
+  /** Audio: false si /api/audio se lo negaría a esta cuenta. Null si no se ha podido saber. Solo informa, no abre nada. */
+  audio: (id: string) => Promise<boolean | null>;
+};
+
+/** Decisor de las lecturas de la misa. Solo para /api/lecturas: los capítulos y los episodios usan `crearDecisor`. */
+export function crearDecisorLecturas(request: Request): DecisorLecturas {
+  const modo = modoAccesoTexto();
+  let pedida: Promise<CuentaRegistrada | DecisionTexto> | null = null;
+  const cuenta = () => (pedida ??= cuentaDeLecturas(request));
+  return {
+    async texto(id) {
+      if (modo === "abierto") return { permitido: true };
+      if (modo === "como-audio" && esAudioGratis(id, process.env.AUDIO_GRATIS)) return { permitido: true };
+      const obtenida = await cuenta();
+      return "permitido" in obtenida ? obtenida : { permitido: true };
+    },
+    async audio(id) {
+      if (esAudioGratis(id, process.env.AUDIO_GRATIS)) return true;
+      const obtenida = await cuenta();
+      if ("permitido" in obtenida) return !obtenida.permitido && obtenida.estado === 503 ? null : false;
+      return obtenida.usuario ? puedeEscuchar(obtenida.usuario, process.env.AUDIO_ACCESO, process.env.AUDIO_EMAILS_PERMITIDOS) : null;
+    },
   };
 }
 

@@ -8,7 +8,7 @@ import {
   fechaLarga,
   fechaPedida,
   fechaSinDia,
-  misaInicial,
+  lugarInicial,
   motivoDeMisaVacia,
   nombreDeColor,
   nombreDeLectura,
@@ -23,12 +23,14 @@ import {
   type LecturaServida,
   type LecturasDelDia,
 } from "@audite/domain";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from "react-native";
 import { Calendario, CeldaDia, abrirLinea } from "../lecturas/calendario";
 import { Aviso, AvisoCopia, AvisoCuenta, AvisoFuente, BotonLectura, COLUMNA, CabeceraLectura, ControlesTexto, Escuchar, FlechaAtras, PuntoColor, Rotulo, Versiculos, useVolver, type Idioma, type PaletaTexto } from "../lecturas/piezas";
+import { guardarVuelta } from "../lecturas/vuelta";
 import { useDia, useHoyMadrid, usePreferenciasTexto, useRangoLecturas } from "../lecturas/useLecturas";
 import { fonts } from "../theme";
 import { Icono } from "../ui/Icono";
@@ -36,14 +38,17 @@ import { useMovimientoReducido, useTema } from "../ui/tema";
 
 const ALTO_INDICE = 60;
 
+/** `misa`, `lectura` y `opcion` guardan el sitio al que se vuelve después de entrar en la cuenta. */
+type Lugar = { misa?: string; lectura?: string; opcion?: string };
+
 /** Lecturas de la misa de un día: `/lecturas?fecha=AAAA-MM-DD`. */
 export default function LecturasDelDiaPantalla() {
-  const { lang } = useTema();
+  const { lang, library } = useTema();
   const router = useRouter();
   const volver = useVolver("/");
   const tx = textosLectura(lang);
   const hoy = useHoyMadrid();
-  const parametros = useLocalSearchParams<{ fecha?: string }>();
+  const parametros = useLocalSearchParams<{ fecha?: string } & Lugar>();
   const fecha = fechaPedida(parametros.fecha, hoy);
   const { tamano, modo, cambiarTamano, alternarModo } = usePreferenciasTexto();
   const p = PALETA_TEXTO[modo];
@@ -55,7 +60,15 @@ export default function LecturasDelDiaPantalla() {
 
   const irADia = (dia: string) => {
     setCalendario(false);
-    router.setParams({ fecha: dia });
+    router.setParams({ fecha: dia, misa: undefined, lectura: undefined, opcion: undefined });
+  };
+  /** Abre la hoja de cuenta y apunta dónde se estaba: aquí, para la vuelta normal, y en el dispositivo, para el enlace del correo. */
+  const registrarse = (misa: string, lectura: number | null, opcion: number) => {
+    const lugar = { fecha, misa, ...(lectura === null ? {} : { lectura: lectura + 1 }), ...(lectura !== null && opcion > 0 ? { opcion: opcion + 1 } : {}) };
+    router.setParams({ fecha, misa, lectura: lugar.lectura ? String(lugar.lectura) : undefined, opcion: lugar.opcion ? String(lugar.opcion) : undefined });
+    // Un episodio que se quiso escuchar antes ya no manda: al entrar se vuelve a la lectura.
+    library.setPendiente(null);
+    void guardarVuelta(AsyncStorage, lugar).then(() => router.push("/cuenta?para=lecturas"));
   };
   const irASemana = (delta: number) => irADia(rango ? acotarFecha(sumarDias(fecha, delta), rango) : sumarDias(fecha, delta));
   const fuera = (dia: string) => (rango ? !dentroDeRango(dia, rango) : false);
@@ -83,7 +96,7 @@ export default function LecturasDelDiaPantalla() {
     return (
       <>
         <CabeceraLectura p={p} volver={volver} />
-        <Dia key={estado.dia.fecha} p={p} lang={lang} dia={estado.dia} tamano={tamano} cabecera={cabecera} aviso={<AvisoCopia p={p} lang={lang} aviso={resultado!.aviso} />} onReintentar={reintentar} />
+        <Dia key={estado.dia.fecha} p={p} lang={lang} dia={estado.dia} tamano={tamano} cabecera={cabecera} aviso={<AvisoCopia p={p} lang={lang} aviso={resultado!.aviso} />} onReintentar={reintentar} lugar={parametros} onRegistro={registrarse} />
       </>
     );
   }
@@ -106,11 +119,12 @@ export default function LecturasDelDiaPantalla() {
   );
 }
 
-function Dia({ p, lang, dia, tamano, cabecera, aviso, onReintentar }: { p: PaletaTexto; lang: Idioma; dia: LecturasDelDia; tamano: number; cabecera: React.ReactNode; aviso: React.ReactNode; onReintentar: () => void }) {
+function Dia({ p, lang, dia, tamano, cabecera, aviso, onReintentar, lugar, onRegistro }: { p: PaletaTexto; lang: Idioma; dia: LecturasDelDia; tamano: number; cabecera: React.ReactNode; aviso: React.ReactNode; onReintentar: () => void; lugar: Lugar; onRegistro: (misa: string, lectura: number | null, opcion: number) => void }) {
   const tx = textosLectura(lang);
   const reducir = useMovimientoReducido();
-  const [misaId, setMisaId] = useState(() => misaInicial(dia.misas)?.id ?? "");
-  const [eleccion, setEleccion] = useState<Eleccion>({});
+  const [inicio] = useState(() => lugarInicial(dia.misas, lugar));
+  const [misaId, setMisaId] = useState(inicio.misaId);
+  const [eleccion, setEleccion] = useState<Eleccion>(inicio.eleccion);
   const [visible, setVisible] = useState(0);
   const lista = useRef<ScrollViewInstance>(null);
   const indice = useRef<ScrollViewInstance>(null);
@@ -132,6 +146,15 @@ function Dia({ p, lang, dia, tamano, cabecera, aviso, onReintentar }: { p: Palet
     setVisible(i);
     lista.current?.scrollTo({ y: Math.max(0, cuerpoY.current + (posiciones.current.get(i) ?? 0) - ALTO_INDICE), animated: !reducir });
   };
+  /** Lectura a la que hay que bajar al abrir. Se espera a que esté medida, y solo se baja una vez. */
+  const porLlegar = useRef(inicio.lectura);
+  const llegar = () => {
+    const i = porLlegar.current;
+    if (i === null || cuerpoY.current === 0 || !posiciones.current.has(i)) return;
+    porLlegar.current = null;
+    requestAnimationFrame(() => irA(i));
+  };
+  const entrarY = (i: number | null) => onRegistro(misa?.id ?? "", i, i === null ? 0 : (eleccion[lecturas[i]?.id ?? ""] ?? 0));
   useEffect(() => {
     // Al centro, para que la flecha de ningún lado tape la pestaña activa.
     const pastilla = pastillas.current.get(visible);
@@ -169,7 +192,7 @@ function Dia({ p, lang, dia, tamano, cabecera, aviso, onReintentar }: { p: Palet
             {dia.misas.map((item) => <Opcion key={item.id} p={p} texto={item.nombre} elegida={item.id === misa?.id} onPress={() => { posiciones.current.clear(); setMisaId(item.id); setEleccion({}); setVisible(0); }} />)}
           </View>
         ) : null}
-        {bloqueo ? <AvisoCuenta p={p} lang={lang} motivo={bloqueo} onReintentar={onReintentar} /> : null}
+        {bloqueo ? <AvisoCuenta p={p} lang={lang} motivo={bloqueo} onReintentar={onReintentar} registro={bloqueo === "sin-sesion" ? () => entrarY(visible > 0 ? visible : null) : undefined} /> : null}
         {vacia ? <Text style={{ color: p.tinta, fontFamily: fonts.sans, fontSize: 17, lineHeight: 25, marginTop: 20 }}>{vacia}</Text> : null}
       </View>
       {lecturas.length > 0 ? (
@@ -185,10 +208,10 @@ function Dia({ p, lang, dia, tamano, cabecera, aviso, onReintentar }: { p: Palet
           {fila.despues ? <MasLecturas p={p} lado="despues" onPress={() => fila.mover(1)} /> : null}
         </View>
       ) : null}
-      <View onLayout={(evento) => { cuerpoY.current = evento.nativeEvent.layout.y; }}>
+      <View onLayout={(evento) => { cuerpoY.current = evento.nativeEvent.layout.y; llegar(); }}>
         {lecturas.map((lectura, i) => (
-          <View key={lectura.id} style={COLUMNA} onLayout={(evento) => posiciones.current.set(i, evento.nativeEvent.layout.y)}>
-            <Lectura p={p} lang={lang} lectura={lectura} elegida={eleccion[lectura.id] ?? 0} tamano={tamano} onElegir={(opcion) => setEleccion((previa) => elegirOpcion(lecturas, previa, lectura.id, opcion))}>
+          <View key={lectura.id} style={COLUMNA} onLayout={(evento) => { posiciones.current.set(i, evento.nativeEvent.layout.y); llegar(); }}>
+            <Lectura p={p} lang={lang} lectura={lectura} elegida={eleccion[lectura.id] ?? 0} tamano={tamano} onEntrar={() => entrarY(i)} onElegir={(opcion) => setEleccion((previa) => elegirOpcion(lecturas, previa, lectura.id, opcion))}>
               {rotulos[i - 1] ? <BotonLectura p={p} texto={`← ${rotulos[i - 1]}`} label={`${tx.lecturaAnterior}: ${rotulos[i - 1]}`} onPress={() => irA(i - 1)} /> : null}
               {rotulos[i + 1] ? <BotonLectura p={p} texto={`${rotulos[i + 1]} →`} label={`${tx.lecturaSiguiente}: ${rotulos[i + 1]}`} onPress={() => irA(i + 1)} /> : null}
             </Lectura>
@@ -241,7 +264,7 @@ function Opcion({ p, texto, label, elegida, onPress }: { p: PaletaTexto; texto: 
   );
 }
 
-function Lectura({ p, lang, lectura, elegida, tamano, onElegir, children }: { p: PaletaTexto; lang: Idioma; lectura: LecturaServida; elegida: number; tamano: number; onElegir: (opcion: number) => void; children: React.ReactNode }) {
+function Lectura({ p, lang, lectura, elegida, tamano, onEntrar, onElegir, children }: { p: PaletaTexto; lang: Idioma; lectura: LecturaServida; elegida: number; tamano: number; onEntrar: () => void; onElegir: (opcion: number) => void; children: React.ReactNode }) {
   const tx = textosLectura(lang);
   const opcion = lectura.opciones[elegida] ?? lectura.opciones[0];
   const nota = { color: p.suave, fontFamily: fonts.sans, fontSize: 14, lineHeight: 20, marginTop: 4 } as const;
@@ -264,11 +287,13 @@ function Lectura({ p, lang, lectura, elegida, tamano, onElegir, children }: { p:
           {opcion.otraRecension ? <Text style={nota}>{tx.recension}</Text> : null}
           <View style={{ marginTop: 10 }}><Versiculos p={p} lang={lang} versiculos={opcion.versiculos} audio={opcion.audio} tamano={tamano} /></View>
         </>
+      ) : opcion?.estado === "bloqueada" && opcion.motivo?.codigo === "sin-sesion" ? (
+        <Opcion p={p} texto={tx.registroLectura} label={`${tx.registroLectura}: ${opcion.referencia}`} elegida={false} onPress={onEntrar} />
       ) : (
         <Text style={nota}>{opcion?.estado === "bloqueada" ? tx.bloqueada : (opcion?.motivo?.texto ?? lectura.motivo?.texto ?? tx.noDisponible)}</Text>
       )}
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 20 }}>
-        {opcion ? <Escuchar p={p} lang={lang} episodios={opcion.episodios} versiculos={opcion.versiculos} nombre={opcion.referencia} /> : null}
+        {opcion ? <Escuchar p={p} lang={lang} episodios={opcion.episodios} versiculos={opcion.versiculos} nombre={opcion.referencia} cerrados={opcion.audioCerrado} /> : null}
         {children}
       </View>
     </View>

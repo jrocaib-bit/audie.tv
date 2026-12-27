@@ -6,6 +6,8 @@
  * - Lo guardado pertenece a la cuenta que lo descargó. Al cerrar sesión o cambiar de cuenta se borra.
  * - Cada cambio de cuenta abre una generación. Una respuesta que llega con otra generación ni se guarda ni se enseña.
  * - Sin red se lee lo guardado durante 30 días. Con red manda siempre la respuesta del servidor.
+ * - Las lecturas del día son gratis con cuenta. Un día guardado cuando pedían suscripción no cuenta como guardado: se
+ *   vuelve a pedir en cuanto hay red. Los capítulos siguen las reglas de siempre.
  * - Que no haya sesión en memoria no significa que se haya cerrado: sin red y con el token caducado, Supabase tampoco la
  *   devuelve. Solo se borra con el aviso de salida o si ya no queda ninguna sesión guardada en el dispositivo.
  */
@@ -192,7 +194,7 @@ export function crearLecturas(op: { almacen: AlmacenLecturas; base: string; toke
     const sobre = await leerGuardado(clave);
     if (esperada !== generacion) return null;
     const leido = sobre ? leer(200, sobre.d) : null;
-    const guardado = leido?.tipo === "listo" ? leido : null;
+    const guardado = leido?.tipo === "listo" && !bloqueos(leido).has("temporal") ? leido : null;
     if (guardado && sobre) {
       apuntarRango(guardado);
       const edad = Math.abs(ahora() - sobre.t);

@@ -17,6 +17,7 @@ import {
   evangelioDelDia,
   fechaLarga,
   fechaPedida,
+  lugarInicial,
   misaInicial,
   nombreDeMes,
   rotulosDelIndice,
@@ -132,10 +133,24 @@ describe("misas y lecturas", () => {
     expect(elegirOpcion(lecturas, { primera: 1, salmo: 1 }, "evangelio", 1)).toEqual({ primera: 1, salmo: 1, evangelio: 1 });
   });
 
+  it("abre la misa, la lectura y la opción pedidas, y lo que no existe ese día se ignora", () => {
+    const misa = (id: string, clase: "principal" | "vigilia") => ({ id, clase, nombre: id, color: "blanco" as const, lecturas: [lectura(`${id}.1`, "primera", [opcion("Gn 1")]), lectura(`${id}.2`, "evangelio", [opcion("Jn 1"), opcion("Jn 1 breve", { clase: "breve" })])] });
+    const misas = [misa("vigilia", "vigilia"), misa("dia", "principal")];
+    const habitual = { misaId: "dia", lectura: null, eleccion: {} };
+    expect(lugarInicial(misas, {})).toEqual(habitual);
+    expect(lugarInicial(misas, { misa: "vigilia" })).toEqual({ misaId: "vigilia", lectura: null, eleccion: {} });
+    expect(lugarInicial(misas, { misa: "vigilia", lectura: "2", opcion: "2" })).toEqual({ misaId: "vigilia", lectura: 1, eleccion: { "vigilia.2": 1 } });
+    expect(lugarInicial(misas, { lectura: "1" })).toEqual({ misaId: "dia", lectura: 0, eleccion: {} });
+    for (const malo of [{ misa: "otra", lectura: "2" }, { lectura: "0" }, { lectura: "9" }, { lectura: "x" }, { lectura: "1.5" }, { misa: "__proto__" }, { opcion: "2" }]) expect(lugarInicial(misas, malo), JSON.stringify(malo)).toEqual(habitual);
+    expect(lugarInicial(misas, { lectura: "2", opcion: "7" }).eleccion).toEqual({});
+    expect(lugarInicial([], { misa: "dia", lectura: "1" })).toEqual({ misaId: "", lectura: null, eleccion: {} });
+  });
+
   it("resume el bloqueo y la tarjeta no lleva texto", () => {
     const cerrada = (codigo: string) => ({ lecturas: [lectura("a", "evangelio", [opcion("Mc 1", { estado: "bloqueada", motivo: { codigo, texto: "" } })])] });
     expect(bloqueoDeMisa(cerrada("sin-sesion"))).toBe("sin-sesion");
-    expect(bloqueoDeMisa(cerrada("sin-permiso"))).toBe("sin-permiso");
+    // Copia antigua de la app, de cuando las lecturas pedían suscripción.
+    expect(bloqueoDeMisa(cerrada("sin-permiso"))).toBe("temporal");
     expect(bloqueoDeMisa(cerrada("no-disponible"))).toBe("temporal");
     expect(bloqueoDeMisa({ lecturas: [lectura("a", "evangelio", [opcion("Mc 1")])] })).toBeNull();
     const dia = { fecha: "2027-01-01", celebracion: { id: "x", nombre: "Santa María", rango: "solemnidad" }, color: "blanco" as const };

@@ -270,6 +270,13 @@ export function tituloCuenta(lang: "es" | "en"): string {
   return lang === "en" ? "Create your free account to listen" : "Crea tu cuenta gratis para escuchar";
 }
 
+/** Al llegar desde las lecturas del día se dice lo que se abre al entrar: leer, no escuchar. */
+export function textosCuentaLecturas(lang: "es" | "en"): { titulo: string; sub: string } {
+  return lang === "en"
+    ? { titulo: "Create your free account to read", sub: "The Mass readings of every day, free. No subscription needed." }
+    : { titulo: "Crea tu cuenta gratis para leer", sub: "Las lecturas de la misa de cada día, gratis. No hace falta suscripción." };
+}
+
 export function subCuenta(lang: "es" | "en"): string {
   return lang === "en" ? "Genesis 1 and Advent, free." : "Génesis 1 y Adviento, gratis.";
 }

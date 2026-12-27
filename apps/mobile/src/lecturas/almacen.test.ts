@@ -155,14 +155,13 @@ describe("la copia pertenece a la cuenta", () => {
 });
 
 describe("manda el servidor", () => {
-  it("si la cuenta pierde el acceso, lo guardado se sustituye", async () => {
+  it("si la cuenta pierde el acceso a los capítulos, lo guardado se sustituye", async () => {
     const { app, red, d } = montar();
     await app.alCambiarSesion("SIGNED_IN", "ana", conSesion);
-    await app.dia(F, "es");
-    red.responder = (ruta) => (ruta.includes("biblia") ? [200, capitulo] : [200, dia(F, { bloqueo: "sin-permiso" })]);
+    red.responder = () => [200, capitulo];
     await app.capitulo("gn", 1, "es");
+    expect(d.textos()).toMatch(/inventad/);
     red.reloj += 3_600_000;
-    await app.dia(F, "es");
     red.responder = () => [403, { error: "sin-permiso" }];
     expect(await app.capitulo("gn", 1, "es")).toEqual({ estado: { tipo: "sin-permiso" }, aviso: null });
     expect(d.textos()).not.toMatch(/inventad/);
@@ -181,12 +180,44 @@ describe("manda el servidor", () => {
     }
   });
 
-  it("tras comprar, un día bloqueado se vuelve a pedir en el momento", async () => {
-    const { app, red } = montar();
-    red.responder = () => [200, dia(F, { bloqueo: "sin-permiso" })];
+  /** Lo que dejó en el dispositivo la versión que pedía suscripción para las lecturas del día. */
+  const copiaAntigua = (t: number) => ({ [`${PREFIJO}dueno`]: "ana", [`${PREFIJO}activo`]: "1", [`${PREFIJO}dato.dia.es.${F}`]: JSON.stringify({ v: 1, dueno: "ana", t, d: dia(F, { bloqueo: "sin-permiso" }) }), [`${PREFIJO}dato.orden`]: JSON.stringify([`dia.es.${F}`]) });
+
+  it("un día que se guardó bloqueado por falta de suscripción se refresca al abrir la app, sin esperar", async () => {
+    const d = disco(copiaAntigua(Date.UTC(2027, 0, 1) - 60_000));
+    const { app, pedir } = montar(d);
+    await app.alCambiarSesion("INITIAL_SESSION", "ana", conSesion);
+    await app.precargar(F, "es", 1);
+    expect(pedir).toHaveBeenCalledTimes(1);
+    expect(d.textos()).toContain("Frase inventada");
+    expect(d.textos()).not.toContain("sin-permiso");
+    // Control: ya con texto, la precarga no lo vuelve a pedir.
+    await app.precargar(F, "es", 1);
+    expect(pedir).toHaveBeenCalledTimes(1);
+  });
+
+  it("sin red, un día antiguo bloqueado cuenta como no guardado y nunca se enseña su aviso", async () => {
+    const { app, red } = montar(disco(copiaAntigua(Date.UTC(2027, 0, 1) - 60_000)));
+    red.responder = () => "sin-red";
+    const vistos = vi.fn();
+    expect(await app.dia(F, "es", { alGuardado: vistos })).toEqual({ estado: { tipo: "error" }, aviso: "sin-red" });
+    expect(vistos).not.toHaveBeenCalled();
+  });
+
+  it("al registrarse, los días vistos sin sesión se piden otra vez con la cuenta y se leen sin conexión", async () => {
+    const { app, red, d } = montar();
+    red.responder = () => [200, dia(F, { bloqueo: "sin-sesion" })];
     await app.dia(F, "es");
+    expect(d.textos()).toContain("sin-sesion");
+    await app.alCambiarSesion("SIGNED_IN", "ana", conSesion);
+    expect(d.textos()).toBe("");
     red.responder = () => [200, dia(F)];
-    expect(JSON.stringify(await app.dia(F, "es"))).toContain("Frase inventada");
+    await app.dia(F, "es");
+    red.responder = () => "sin-red";
+    red.reloj += 3_600_000;
+    expect(await app.dia(F, "es")).toMatchObject({ estado: { tipo: "listo" }, aviso: "sin-red" });
+    await app.alCambiarSesion("SIGNED_OUT", null, sinSesion);
+    expect(await app.dia(F, "es")).toMatchObject({ estado: { tipo: "error" } });
   });
 
   it("apagado no enseña accesos y encendido sí", async () => {

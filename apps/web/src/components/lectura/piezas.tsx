@@ -119,18 +119,21 @@ export function ControlAudio({ lang }: { lang: IdiomaLectura }) {
   );
 }
 
-/** Aviso con la salida que toca: entrar, membresía o volver a intentarlo. */
-export function AvisoCuenta({ motivo, lang, onReintentar }: { motivo: "sin-sesion" | "sin-permiso" | "temporal"; lang: IdiomaLectura; onReintentar: () => void }) {
+/**
+ * Aviso con la salida que toca: entrar, membresía o volver a intentarlo. `registro` es la dirección de acceso de las
+ * lecturas del día, que son gratis con cuenta: con ella el aviso lo explica y lleva allí.
+ */
+export function AvisoCuenta({ motivo, lang, onReintentar, registro }: { motivo: "sin-sesion" | "sin-permiso" | "temporal"; lang: IdiomaLectura; onReintentar: () => void; registro?: string }) {
   const tx = textosLectura(lang);
   const oro = "sala-boton inline-flex min-h-12 items-center justify-center rounded-full bg-[#E0C48A] px-6 font-semibold text-[#100E0C] hover:bg-[#C9A96E]";
-  const texto = motivo === "sin-sesion" ? tx.sinSesion : motivo === "sin-permiso" ? tx.sinPermiso : tx.temporal;
+  const texto = motivo === "sin-sesion" ? (registro ? tx.registro : tx.sinSesion) : motivo === "sin-permiso" ? tx.sinPermiso : tx.temporal;
   return (
     <div role="note" data-bloqueo={motivo} className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border p-5" style={{ borderColor: "var(--l-borde)", background: "var(--l-actual)" }}>
       <p className="text-lg">{texto}</p>
       {motivo === "temporal" ? (
         <button type="button" className="lectura-boton" onClick={onReintentar}>{tx.reintentar}</button>
       ) : (
-        <Link href={destinoSiFalla(motivo === "sin-sesion" ? 401 : 403, lang) ?? `/${lang}/entrar`} className={oro}>{motivo === "sin-sesion" ? tx.entrar : tx.prueba}</Link>
+        <Link href={registro ?? destinoSiFalla(motivo === "sin-sesion" ? 401 : 403, lang) ?? `/${lang}/entrar`} className={oro}>{motivo === "sin-sesion" ? (registro ? tx.registroAccion : tx.entrar) : tx.prueba}</Link>
       )}
     </div>
   );
@@ -145,18 +148,24 @@ export function Aviso({ children, accion, onAccion }: { children: ReactNode; acc
   );
 }
 
-/** Enlaces a los episodios. Con el texto abierto van al reproductor y, si no, a la ficha pública del episodio. */
-export function EnlacesEscuchar({ episodios, abierto, lang, nombre }: { episodios: readonly { id: string; segundo?: number }[]; abierto: boolean; lang: IdiomaLectura; nombre: string }) {
+/**
+ * Enlaces a los episodios. Con el texto abierto van al reproductor y, si no, a la ficha pública del episodio. Los de
+ * `cerrados` tienen el texto abierto pero no el audio: lo dicen y van también a la ficha.
+ */
+export function EnlacesEscuchar({ episodios, abierto, cerrados = [], lang, nombre }: { episodios: readonly { id: string; segundo?: number }[]; abierto: boolean; cerrados?: readonly string[]; lang: IdiomaLectura; nombre: string }) {
   const { catalog } = useLibrary();
   const tx = textosLectura(lang);
   return (
     <>
       {episodios.map((episodio, i) => {
-        const enReproductor = abierto && catalog.episodes.some((item) => item.id === episodio.id);
+        const grabado = catalog.episodes.some((item) => item.id === episodio.id);
+        const cerrado = cerrados.includes(episodio.id);
+        const enReproductor = abierto && grabado && !cerrado;
         const segundo = episodio.segundo != null ? Math.floor(episodio.segundo) : null;
         const id = encodeURIComponent(episodio.id);
         const href = enReproductor ? `/ahora?e=${id}${segundo != null ? `&t=${segundo}` : ""}` : `/${lang}/oir/${id}${segundo != null ? `?t=${segundo}` : ""}`;
-        const texto = episodios.length > 1 ? tx.escucharParte(i + 1, episodios.length) : tx.escucharEpisodio;
+        const accion = episodios.length > 1 ? tx.escucharParte(i + 1, episodios.length) : tx.escucharEpisodio;
+        const texto = grabado && cerrado ? tx.soloPremium(accion) : accion;
         return (
           <Link key={episodio.id} href={href} prefetch={false} className="lectura-boton" aria-label={`${texto}. ${nombre}`}>
             <Headphones aria-hidden="true" className="size-4" strokeWidth={1.5} />

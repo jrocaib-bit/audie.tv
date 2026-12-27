@@ -154,18 +154,19 @@ export function AvisoCopia({ p, lang, aviso }: { p: PaletaTexto; lang: Idioma; a
   );
 }
 
-export function AvisoCuenta({ p, lang, motivo, onReintentar }: { p: PaletaTexto; lang: Idioma; motivo: "sin-sesion" | "sin-permiso" | "temporal"; onReintentar: () => void }) {
+/** `registro`: acceso desde las lecturas del día, que son gratis con cuenta. Con él, el aviso lo explica. */
+export function AvisoCuenta({ p, lang, motivo, onReintentar, registro }: { p: PaletaTexto; lang: Idioma; motivo: "sin-sesion" | "sin-permiso" | "temporal"; onReintentar: () => void; registro?: () => void }) {
   const router = useRouter();
   const tx = textosLectura(lang);
-  const texto = motivo === "sin-sesion" ? tx.sinSesion : motivo === "sin-permiso" ? tx.sinPermiso : tx.temporal;
+  const texto = motivo === "sin-sesion" ? (registro ? tx.registro : tx.sinSesion) : motivo === "sin-permiso" ? tx.sinPermiso : tx.temporal;
   return (
     <View testID={`bloqueo-${motivo}`} style={{ marginTop: 24, borderRadius: 22, padding: 18, gap: 14, backgroundColor: p.actual }}>
       <Text style={{ color: p.tinta, fontFamily: fonts.sans, fontSize: 17, lineHeight: 24 }}>{texto}</Text>
       {motivo === "temporal" ? (
         <BotonLectura p={p} texto={tx.reintentar} onPress={onReintentar} style={{ alignSelf: "flex-start" }} />
       ) : (
-        <Pressable accessibilityRole="button" onPress={() => router.push(motivo === "sin-sesion" ? "/cuenta" : "/suscripcion")} style={{ alignSelf: "flex-start", minHeight: 48, borderRadius: 24, paddingHorizontal: 22, alignItems: "center", justifyContent: "center", backgroundColor: "#E0C48A" }}>
-          <Text style={{ color: "#100E0C", fontFamily: fonts.medium, fontSize: 16, fontWeight: "600" }}>{motivo === "sin-sesion" ? tx.entrar : tx.prueba}</Text>
+        <Pressable accessibilityRole="button" onPress={registro ?? (() => router.push(motivo === "sin-sesion" ? "/cuenta" : "/suscripcion"))} style={{ alignSelf: "flex-start", minHeight: 48, borderRadius: 24, paddingHorizontal: 22, alignItems: "center", justifyContent: "center", backgroundColor: "#E0C48A" }}>
+          <Text style={{ color: "#100E0C", fontFamily: fonts.medium, fontSize: 16, fontWeight: "600" }}>{motivo === "sin-sesion" ? (registro ? tx.registroAccion : tx.entrar) : tx.prueba}</Text>
         </Pressable>
       )}
     </View>
@@ -183,9 +184,10 @@ export function Aviso({ p, texto, accion, onAccion }: { p: PaletaTexto; texto: s
 
 /**
  * Un botón por episodio. Los que todavía no tienen audio en la app lo dicen. Empieza en el primer versículo del pasaje
- * o, sin tiempos, por el principio del episodio. `cargando`: aún no se sabe si hay tiempos.
+ * o, sin tiempos, por el principio del episodio. `cargando`: aún no se sabe si hay tiempos. `cerrados`: se leen, pero su
+ * audio es Premium, y el botón lo dice.
  */
-export function Escuchar({ p, lang, episodios, versiculos, nombre, cargando }: { p: PaletaTexto; lang: Idioma; episodios: readonly string[]; versiculos: readonly VersiculoLectura[] | undefined; nombre: string; cargando?: boolean }) {
+export function Escuchar({ p, lang, episodios, versiculos, nombre, cargando, cerrados = [] }: { p: PaletaTexto; lang: Idioma; episodios: readonly string[]; versiculos: readonly VersiculoLectura[] | undefined; nombre: string; cargando?: boolean; cerrados?: readonly string[] }) {
   const { library } = useTema();
   const reproducir = useReproducir();
   const tx = textosLectura(lang);
@@ -195,7 +197,8 @@ export function Escuchar({ p, lang, episodios, versiculos, nombre, cargando }: {
   return (
     <>
       {grabados.map(({ id, segundo = 0 }) => {
-        const texto = episodios.length > 1 ? tx.escucharParte(episodios.indexOf(id) + 1, episodios.length) : tx.escucharEpisodio;
+        const accion = episodios.length > 1 ? tx.escucharParte(episodios.indexOf(id) + 1, episodios.length) : tx.escucharEpisodio;
+        const texto = cerrados.includes(id) ? tx.soloPremium(accion) : accion;
         return <BotonLectura key={id} p={p} icono="play" texto={texto} label={`${texto}. ${nombre}`} disabled={cargando} onPress={() => reproducir(id, { segundo, contexto: { tipo: "libro", id: id.split("-")[0] ?? "" } })} style={{ opacity: 1 }} />;
       })}
     </>

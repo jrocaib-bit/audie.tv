@@ -9,7 +9,8 @@ export const dynamic = "force-dynamic";
 
 /**
  * Lecturas de la misa de un día: `?fecha=AAAA-MM-DD`. Sin fecha, el día de hoy en España.
- * Siempre devuelve celebración y citas. El texto de cada lectura, solo con acceso a todos sus episodios.
+ * Siempre devuelve celebración y citas. El texto, con cualquier cuenta registrada; sin ella, solo el de episodios
+ * gratuitos. De la dirección se leen `fecha` y `lang` y nada más: los pasajes salen siempre de content/lecturas.
  */
 export async function GET(request: Request) {
   if (!textoActivo()) return respuestaLectura(404, { error: "no-encontrado" });

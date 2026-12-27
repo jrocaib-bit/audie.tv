@@ -33,6 +33,32 @@ export async function usuarioDeToken(cliente: SupabaseClient, token: string, con
   return { email: user.email ?? null, subscriptionStatus };
 }
 
+/** `usuario` es null si la cuenta vale pero no se ha podido leer su suscripción. */
+export type CuentaRegistrada = { usuario: UsuarioAudio | null };
+
+/**
+ * Cuenta registrada del token, para lo que es gratis con cuenta. Las anónimas de Supabase (`is_anonymous`) no lo son.
+ * A diferencia de `usuarioDeToken`, separa un token que no vale (`sin-sesion`) de un fallo del servicio de cuentas
+ * (`no-disponible`): ninguno de los dos abre nada, pero lo segundo se arregla reintentando y no entrando otra vez.
+ */
+export async function cuentaRegistrada(cliente: SupabaseClient, token: string, conSuscripcion: boolean): Promise<CuentaRegistrada | "sin-sesion" | "no-disponible"> {
+  try {
+    const { data, error } = await cliente.auth.getUser(token);
+    if (error) {
+      const estado = error.status ?? 0;
+      return estado >= 400 && estado < 500 && estado !== 408 && estado !== 429 ? "sin-sesion" : "no-disponible";
+    }
+    if (!data.user || data.user.is_anonymous === true) return "sin-sesion";
+    const email = data.user.email ?? null;
+    if (!conSuscripcion) return { usuario: { email, subscriptionStatus: null } };
+    const fila = await Promise.resolve(cliente.from("subscription_status").select("status").eq("user_id", data.user.id).maybeSingle()).catch(() => null);
+    if (!fila || fila.error) return { usuario: null };
+    return { usuario: { email, subscriptionStatus: typeof fila.data?.status === "string" ? fila.data.status : null } };
+  } catch {
+    return "no-disponible";
+  }
+}
+
 /** El audio solo consulta la suscripción si su modo de acceso la pide. */
 export function audioPideSuscripcion(): boolean {
   return (process.env.AUDIO_ACCESO ?? "").trim().toLowerCase() === "suscripcion";
