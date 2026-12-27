@@ -26,12 +26,14 @@ describe("textos de la estantería", () => {
     expect(archivoPortada("cubierta", 18, "avif", 960)).toBe("cubierta-18-960.avif");
     expect(archivoPortada("lomo", 19, "avif")).toBe("lomo-19.avif");
     expect(archivoPortada("cubierta", 19, "webp", 480)).toBe("cubierta-19-480.webp");
+    expect(archivoPortada("lomo", 20, "webp")).toBe("lomo-20.webp");
+    expect(archivoPortada("cubierta", 20, "avif", 960)).toBe("cubierta-20-960.avif");
   });
 
-  it("el catálogo admite del volumen 1 al 19 y rechaza el resto", () => {
-    expect(VOLUMEN_MAXIMO).toBe(19);
-    for (const bueno of [1, 12, 15, 17, 18, 19]) expect(esVolumenCatalogo(bueno), String(bueno)).toBe(true);
-    for (const malo of [0, 20, -1, -19, 1.5, 18.5, Number.NaN, Number.POSITIVE_INFINITY]) expect(esVolumenCatalogo(malo), String(malo)).toBe(false);
+  it("el catálogo admite del volumen 1 al 20 y rechaza el resto", () => {
+    expect(VOLUMEN_MAXIMO).toBe(20);
+    for (const bueno of Array.from({ length: 20 }, (_, i) => i + 1)) expect(esVolumenCatalogo(bueno), String(bueno)).toBe(true);
+    for (const malo of [0, 21, -1, -20, 1.5, 19.5, Number.NaN, Number.POSITIVE_INFINITY]) expect(esVolumenCatalogo(malo), String(malo)).toBe(false);
   });
 
   it("la leyenda no fija números de volumen y no lleva rayas ni punto y coma", () => {

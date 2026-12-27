@@ -24,12 +24,19 @@ describe("estantería en la app", () => {
     expect(leerVolumenes({ volumenes: "x" })).toEqual([]);
   });
 
-  it("acepta 1 a 17 y el 19 con salto en el 18, en orden, y descarta 0, 20 y decimales", () => {
+  it("acepta 1 a 17 y el 19 con salto en el 18, en orden, y descarta 0, 21 y decimales", () => {
     const conSalto = [19, ...Array.from({ length: 17 }, (_, i) => 17 - i)].map((n) => bruto(n));
-    const lista = leerVolumenes({ volumenes: [...conSalto, bruto(20), bruto(0), bruto(18.5), bruto(-1)] });
+    const lista = leerVolumenes({ volumenes: [...conSalto, bruto(21), bruto(0), bruto(18.5), bruto(-1)] });
     expect(lista.map((v) => v.volumen)).toEqual([...Array.from({ length: 17 }, (_, i) => i + 1), 19]);
     expect(urlLomo("http://x.test", 19)).toBe("http://x.test/api/libros/portada/lomo-19.webp");
     expect(urlCubierta("http://x.test", 19, 960)).toBe("http://x.test/api/libros/portada/cubierta-19-960.webp");
+  });
+
+  it("acepta los 20 volúmenes en orden y descarta el 21", () => {
+    const lista = leerVolumenes({ volumenes: Array.from({ length: 21 }, (_, i) => bruto(21 - i)) });
+    expect(lista.map((v) => v.volumen)).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
+    expect(urlLomo("http://x.test", 20)).toBe("http://x.test/api/libros/portada/lomo-20.webp");
+    expect(urlCubierta("http://x.test", 20)).toBe("http://x.test/api/libros/portada/cubierta-20-480.webp");
   });
 
   it("los volúmenes 12, 15 y 19 salen con episodios limpios y el 19 sin crédito de portada", () => {

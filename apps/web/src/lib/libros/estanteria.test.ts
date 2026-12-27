@@ -63,7 +63,7 @@ describe("validación", () => {
     for (const malo of [
       null, "x", [], {},
       { ...volumenBueno, volumen: 0 },
-      { ...volumenBueno, volumen: 20 },
+      { ...volumenBueno, volumen: 21 },
       { ...volumenBueno, volumen: -1 },
       { ...volumenBueno, volumen: 1.5 },
       { ...volumenBueno, id: "../x" },
@@ -86,21 +86,29 @@ describe("validación", () => {
     expect(validarEstanteria({ volumenes: "x" })).toBeNull();
     expect(validarEstanteria({ volumenes: [] })).toBeNull();
     expect(validarEstanteria({ volumenes: [{ ...volumenBueno, volumen: 99 }] })).toBeNull();
-    expect(validarEstanteria({ volumenes: Array.from({ length: 20 }, () => volumenBueno) })).toBeNull();
+    expect(validarEstanteria({ volumenes: Array.from({ length: 21 }, () => volumenBueno) })).toBeNull();
     expect(validarVolumen({ ...volumenBueno, volumen: 17 })?.volumen).toBe(17);
     expect(validarVolumen({ ...volumenBueno, volumen: 19 })?.volumen).toBe(19);
+    expect(validarVolumen({ ...volumenBueno, volumen: 20 })?.volumen).toBe(20);
     expect(validarEstanteria({ volumenes: [{ ...volumenBueno, volumen: 17, id: "decimoseptimo" }] })?.map((v) => v.volumen)).toEqual([17]);
     const lista = validarEstanteria({ volumenes: [volumenBueno, volumenBueno, { ...volumenBueno, volumen: 2, id: "segundo" }, { basura: true }] });
     expect(lista?.map((v) => v.volumen)).toEqual([2, 4]);
   });
 
-  it("acepta 1 a 17 y el 19 con salto en el 18, en orden, y descarta el 20 y los repetidos", () => {
+  it("acepta 1 a 17 y el 19 con salto en el 18, en orden, y descarta el 21 y los repetidos", () => {
     const conSalto = [19, ...Array.from({ length: 17 }, (_, i) => 17 - i)].map((n) => ({ ...volumenBueno, volumen: n, id: `vol-${n}` }));
     const ordenada = validarEstanteria({ volumenes: conSalto });
     expect(ordenada?.map((v) => v.volumen)).toEqual([...Array.from({ length: 17 }, (_, i) => i + 1), 19]);
-    const extra = [{ ...volumenBueno, volumen: 20, id: "vol-20" }, { ...volumenBueno, volumen: 19, id: "vol-19-bis" }];
+    const extra = [{ ...volumenBueno, volumen: 21, id: "vol-21" }, { ...volumenBueno, volumen: 19, id: "vol-19-bis" }, { ...volumenBueno, volumen: 17, id: "vol-17-bis" }];
     expect(validarEstanteria({ volumenes: [...conSalto.slice(0, 17), ...extra] })?.map((v) => v.volumen)).toEqual([...Array.from({ length: 16 }, (_, i) => i + 2), 19]);
     expect(validarEstanteria({ volumenes: [...conSalto, ...extra] })).toBeNull();
+  });
+
+  it("acepta la estantería completa de 20 volúmenes, descarta el 20 repetido y rechaza una lista de 21", () => {
+    const veinte = Array.from({ length: 20 }, (_, i) => ({ ...volumenBueno, volumen: 20 - i, id: `vol-${20 - i}` }));
+    expect(validarEstanteria({ volumenes: veinte })?.map((v) => v.volumen)).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
+    expect(validarEstanteria({ volumenes: [veinte[0], { ...veinte[0], id: "vol-20-bis" }] })?.map((v) => v.id)).toEqual(["vol-20"]);
+    expect(validarEstanteria({ volumenes: [...veinte, { ...volumenBueno, volumen: 21, id: "vol-21" }] })).toBeNull();
   });
 
   it("los episodios de los volúmenes 12, 15 y 19 salen limpios", () => {

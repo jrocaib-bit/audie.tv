@@ -330,6 +330,38 @@ describe("estantería, interacción", () => {
     expect(document.body.textContent).not.toContain("Portada:");
   });
 
+  it("con 20 volúmenes, el 20 sin portada tiene lomo de color, ficha tipográfica y enlace al adelanto", async () => {
+    const veinte: VolumenEstanteria[] = Array.from({ length: 20 }, (_, i) => ({ ...volumenes[0]!, volumen: i + 1, id: `libro-${i + 1}`, titulo: `Título inventado ${i + 1}`, credito_obra: "" }));
+    render(<Estanteria {...props} volumenes={veinte} />);
+    expect(document.querySelectorAll("[data-lomo]")).toHaveLength(20);
+    expect(document.querySelector(".est-desliza")?.textContent).toBe("Desliza para ver los 20 volúmenes");
+    const lomo20 = lomo("libro-20");
+    const imgLomo = lomo20.querySelector("img")!;
+    expect(imgLomo.getAttribute("src")).toBe("/api/libros/portada/lomo-20.webp");
+    await act(async () => { fireEvent.error(imgLomo); });
+    expect(lomo20.querySelector("img")).toBeNull();
+    expect(lomo20.querySelector<HTMLElement>(".est-lomo-respaldo")?.style.background).toBe("rgb(128, 95, 54)");
+    await act(async () => { fireEvent.click(lomo20); });
+    for (const img of [...document.querySelectorAll<HTMLImageElement>("[data-escena] img")]) {
+      await act(async () => { fireEvent.error(img); });
+    }
+    const escena = document.querySelector("[data-escena]")!;
+    expect(escena.querySelector("img")).toBeNull();
+    expect(escena.querySelector("[data-cubierta] p")?.textContent).toBe("Volumen XX");
+    expect(escena.textContent).not.toContain("Portada:");
+    expect(escena.querySelector('[data-accion="leer"]')?.getAttribute("href")).toBe("/es/libros/libro-20/leer");
+  });
+
+  it("la landing del volumen 20 muestra «Volumen XX» mientras la portada no carga y si falla", async () => {
+    render(<PortadaLanding volumen={20} titulo="Título inventado 20" libroBiblico="Efesios" alt="Cubierta inventada" />);
+    const img = document.querySelector<HTMLImageElement>("img[data-portada]")!;
+    expect(img.getAttribute("src")).toBe("/api/libros/portada/cubierta-20-480.webp");
+    expect(document.querySelector("[data-cubierta] p")?.textContent).toBe("Volumen XX");
+    await act(async () => { fireEvent.error(img); });
+    expect(document.querySelector("[data-cubierta]")?.textContent).toContain("Efesios · Audite");
+    expect(img.closest("picture")?.className).toContain("invisible");
+  });
+
   it("el enlace profundo abre la escena directamente", async () => {
     render(<Estanteria {...props} libroInicial="libro-7" />);
     await esperar();
