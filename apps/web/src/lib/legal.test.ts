@@ -4,17 +4,17 @@ import { describe, expect, it } from "vitest";
 
 const raiz = path.resolve(import.meta.dirname, "../..");
 const paginas = [
-  "src/components/aviso-legal.tsx",
-  "src/components/privacidad.tsx",
-  "src/app/[lang]/condiciones/page.tsx",
+  { pagina: "src/components/aviso-legal.tsx", fecha: "11 de noviembre de 2026" },
+  { pagina: "src/components/privacidad.tsx", fecha: "11 de noviembre de 2026" },
+  { pagina: "src/app/[lang]/condiciones/page.tsx", fecha: "27 de diciembre de 2026" },
 ];
 
 describe("textos legales definitivos", () => {
   it("no deja la marca de borrador en aviso, privacidad ni condiciones", () => {
-    for (const pagina of paginas) {
+    for (const { pagina, fecha } of paginas) {
       const texto = readFileSync(path.join(raiz, pagina), "utf8");
       expect(texto, pagina).not.toMatch(/borrador/i);
-      expect(texto, pagina).toContain("Última actualización: 11 de noviembre de 2026.");
+      expect(texto, pagina).toContain(`Última actualización: ${fecha}.`);
     }
   });
 

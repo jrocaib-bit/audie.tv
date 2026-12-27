@@ -14,7 +14,7 @@ export default async function Page({ params }: { params: Promise<{ lang: string 
     <>
       <main className="mx-auto min-h-dvh w-full max-w-2xl bg-[#100E0C] px-6 py-16 text-[#F4ECE2]">
         <h1 className="font-display t-h1">{copy.condiciones}</h1>
-        <p className="mt-4 text-[#B7AB9C]">Última actualización: 11 de noviembre de 2026.</p>
+        <p className="mt-4 text-[#B7AB9C]">Última actualización: 27 de diciembre de 2026.</p>
         <BloqueTitular />
         <p className="mt-8 text-lg">{copy.titulo}</p>
         <p className="mt-3 text-[#B7AB9C]">{PRECIO.mes} · {PRECIO.anio}</p>
@@ -24,7 +24,7 @@ export default async function Page({ params }: { params: Promise<{ lang: string 
         <p className="mt-3">Se cancela en los ajustes de suscripciones de Apple o de Google, no en la web. Borrar la app no cancela el cobro.</p>
         <p className="mt-3">Al empezar a escuchar durante el periodo de suscripción aceptas que el contenido digital se te preste de inmediato y reconoces que pierdes el derecho de desistimiento (art. 103.m TRLGDCU). Durante los 7 días de prueba puedes cancelar sin coste.</p>
         <p className="mt-3">La web solo sirve para escuchar. En ella no se vende nada.</p>
-        <p className="mt-3">El texto bíblico, cuando se publique con licencia, se acredita como en los créditos. Hoy el repositorio no incluye el texto de la CEE.</p>
+        <p className="mt-3">El texto bíblico es la traducción de Torres Amat, de dominio público. Las lecturas diarias de la misa son gratis para cualquier persona registrada, sin necesidad de suscripción.</p>
         <p className="mt-3">Usa Audite con respeto. Podemos actualizar estas condiciones. La ley aplicable es la de España.</p>
         <p className="mt-3">Contacto: <a className="underline" href="mailto:soporte@audite.tv">soporte@audite.tv</a>.</p>
       </main>
