@@ -92,9 +92,10 @@
   background: var(--l-actual);
 }
 
-/* El título recibe el foco al llegar a una lectura, para seguir desde ahí. No es un control: sin recuadro. */
+/* El título recibe el foco al llegar a una lectura, para seguir desde ahí. No es un control: sin recuadro.
+   Con !important porque la regla general de globals.css no está en ninguna capa. */
 .lectura-seccion h2:focus-visible {
-  outline: none;
+  outline: none !important;
 }
 
 /* Misas del día y opciones de una lectura. La elegida va en negrita y las otras se leen como un enlace. */
