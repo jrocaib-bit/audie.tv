@@ -44,16 +44,24 @@ Los tipos están en `packages/domain/src/lectura.ts`. Lo que comparten las panta
 |---|---|---|
 | Evangelio del día | Tarjeta en `/es` y `/en` | Primer bloque de Hoy |
 | Lecturas del día | `/[lang]/lecturas?fecha=AAAA-MM-DD` | `/lecturas?fecha=AAAA-MM-DD` |
-| Capítulos | `/leer?libro=gn&capitulo=1&lang=es` | `/leer?libro=gn&capitulo=1` |
+| Capítulos | `/[lang]/biblia/leer?libro=gn&capitulo=1` | `/leer?libro=gn&capitulo=1` |
 | Entrada desde Biblia | Modo «Leer» en la Biblia por capítulos | Botón «Leer el capítulo» |
 
 La tarjeta solo usa metadatos, sin versículos, y por eso se ve sin sesión. Los componentes están en `apps/web/src/components/lectura` y `apps/mobile/src/lecturas`.
+
+En la web, `/leer` es la dirección antigua: lleva al mismo capítulo en `/[lang]/biblia/leer`, dentro del marco público. Sin `lang` va a español.
+
+La tira de días enseña la semana de lunes a domingo. En los bordes del rango se desplaza para no enseñar días sin lecturas (`tiraDeDias`).
+
+La cabecera de las lecturas es compacta para que el texto empiece en la primera pantalla. El aviso de la fuente va al final.
+
+En la app, si la pantalla se abre directamente, el botón de volver lleva a Hoy desde las lecturas y a Biblia desde un capítulo.
 
 El tamaño de letra y el modo claro u oscuro son los del panel de texto del reproductor. Lo que se cambia en un sitio vale en el otro.
 
 El versículo se resalta solo si suena ese episodio y sus versículos traen `t`. Sin tiempos no se resalta nada.
 
-Con `TEXTO_BIBLICO_ACTIVO` apagado no hay tarjeta ni entradas para leer, `/[lang]/lecturas` responde 404 y `/leer` muestra «Pronto». La app lo sabe por el 404 de la API.
+Con `TEXTO_BIBLICO_ACTIVO` apagado no hay tarjeta ni entradas para leer, `/[lang]/lecturas` y `/[lang]/biblia/leer` responden 404 y `/leer` muestra «Pronto». La app lo sabe por el 404 de la API.
 
 ## Copia sin conexión en la app
 
