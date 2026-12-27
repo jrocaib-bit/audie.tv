@@ -5,7 +5,7 @@ Referencias del 27 de diciembre de 2026 al 31 de diciembre de 2027 para España.
 ## Ficheros
 
 - `2027.json`: por día, celebración, rango, tiempo, color y ciclos. Dentro, cada misa con sus lecturas en orden, sus alternativas y sus formas breves. Cada opción lleva la cita original, la cita en español y en inglés, un id de audio y los versículos de Torres Amat que le tocan (`tramos`).
-- `capitulos.json`: por libro y capítulo, los episodios que llevan sus versículos, o el motivo por el que no hay texto. `notas` guarda la aclaración de los capítulos completados que se numeran de otra forma que en las biblias actuales (Éxodo 40, Tobías 9 a 11 y Judit 7 a 16) y la de Ester 5.
+- `capitulos.json`: por libro y capítulo, los episodios que llevan sus versículos, o el motivo por el que no hay texto. `notas` guarda la aclaración de los capítulos completados que se numeran de otra forma que en las biblias actuales (Éxodo 40, Tobías 9 a 11 y Judit 7 a 16) y las de Ester 4 y 5, que llevan dentro el pasaje griego de Ester 15.
 - `licencias/`: textos completos de las licencias.
 
 ## Fuentes y licencias
@@ -50,7 +50,7 @@ Lo que LitCal y romcal no traen se tomó de páginas públicas: solo la cita bí
 - **Memorias.** La misa principal lleva las lecturas de la feria. Las del santo van en una misa alternativa. Si la memoria tiene lecturas propias obligatorias, sustituyen a las de la feria y constan en `propias`.
 - **Sumo y Eterno Sacerdote (20 de mayo).** LitCal da Jeremías y, como segunda lectura, Hebreos. En España se elige una de las dos, y así consta.
 - **Salmos del 8 y 9 de enero.** LitCal los da incompletos. Se toma el de la feria idéntica de después de Epifanía y el día lleva la nota `salmo-ferial`.
-- **Vigilia Pascual de 2027.** Es del ciclo B y su evangelio es Mc 16,1-7. No se ofrece Mt 28,1-10: es el del ciclo A y ninguna fuente dice que en el B se pueda elegir. El calendario de la CEE imprime Mateo, pero remite al leccionario B, que solo trae Marcos.
+- **Vigilia Pascual de 2027: solo Mc 16,1-7.** Lo fija el propio leccionario. El [Ordo Lectionum Missae, editio typica altera (1981)](https://archive.org/details/OLM1981), n. 41, p. 31, asigna Mt 28,1-10 al ciclo A, Mc 16,1-7 al B y Lc 24,1-12 al C, sin dejar elegir (ni «vel» ni «ad libitum»). El [Leccionario I (B) de la CEE](https://www.conferenciaepiscopal.es/liturgia/bssvp.pdf) trae solo Marcos. Donde sí se puede elegir es en la misa del día de Pascua (n. 42): en lugar de Jn 20,1-9 puede leerse el evangelio de la Vigilia. El calendario de la CEE de 2027 imprime Mateo, pero remite al leccionario B.
 - **Aclamaciones que no son de la Biblia.** Si el leccionario trae una fórmula litúrgica sin cita, no se copia. La lectura queda en los datos con `oculta: true` y la API no la envía, así que ninguna pantalla enseña una pestaña vacía. El generador falla si aparece una aclamación sin cita que no se haya comprobado.
 - **Ciclo ferial.** Impar hasta el 27 de noviembre de 2027 y par desde el Adviento.
 

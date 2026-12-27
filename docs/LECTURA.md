@@ -28,7 +28,7 @@ Errores: 400 `fecha-invalida`, 404 `fecha-sin-lecturas` (con `desde` y `hasta`) 
 
 ## `GET /api/biblia/<libro>/<capitulo>?lang=es`
 
-`libro` es el id del manifiesto (`gn`, `sal`, `1cor`). Los salmos van con la numeración hebrea. Responde 200 con el capítulo entero, 401 o 403 sin acceso, y 404 `sin-texto` con su motivo. En español solo pasa con el salmo 10, que va unido al 9. `nota` es una aclaración del capítulo que las pantallas enseñan sobre el texto; la llevan Ester 5 y los capítulos completados que se numeran de otra forma (Éxodo 40, Tobías 9 a 11 y Judit 7 a 16). Los errores de acceso traen la referencia y ningún versículo.
+`libro` es el id del manifiesto (`gn`, `sal`, `1cor`). Los salmos van con la numeración hebrea. Responde 200 con el capítulo entero, 401 o 403 sin acceso, y 404 `sin-texto` con su motivo. En español solo pasa con el salmo 10, que va unido al 9. `nota` es una aclaración del capítulo que las pantallas enseñan sobre el texto; la llevan Ester 4 y 5, por el pasaje griego de Ester 15 (versículos `8a` a `8c` y `2a` a `2p`), y los capítulos completados que se numeran de otra forma (Éxodo 40, Tobías 9 a 11 y Judit 7 a 16). Los errores de acceso traen la referencia y ningún versículo.
 
 ## Tiempos y audio
 
