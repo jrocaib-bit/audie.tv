@@ -2,8 +2,8 @@
  "fuente": "torres-amat",
  "total": 516,
  "texto_resaltado": 109,
- "texto": 400,
- "sin_texto": 7,
+ "texto": 407,
+ "sin_texto": 0,
  "episodios": {
   "gn-01": {
    "estado": "texto",
@@ -162,9 +162,9 @@
    "versiculos": 60
   },
   "ex-18": {
-   "estado": "sin_texto",
-   "versiculos": null,
-   "motivo": "cap. 40: texto omitido en la fuente"
+   "estado": "texto",
+   "versiculos": 79,
+   "mapeo": "capitulos"
   },
   "lv-01": {
    "estado": "texto_resaltado",
@@ -567,9 +567,9 @@
    "versiculos": 66
   },
   "1re-07": {
-   "estado": "sin_texto",
-   "versiculos": null,
-   "motivo": "cap. 9: texto omitido en la fuente"
+   "estado": "texto",
+   "versiculos": 57,
+   "mapeo": "capitulos"
   },
   "1re-08": {
    "estado": "texto",
@@ -810,9 +810,9 @@
    "versiculos": 66
   },
   "tob-04": {
-   "estado": "sin_texto",
-   "versiculos": null,
-   "motivo": "identidad de capítulo no confirmada: [10, 11]"
+   "estado": "texto",
+   "versiculos": 46,
+   "mapeo": "capitulos"
   },
   "tob-05": {
    "estado": "texto",
@@ -830,23 +830,24 @@
    "mapeo": "capitulos"
   },
   "jdt-03": {
-   "estado": "sin_texto",
-   "versiculos": null,
-   "motivo": "identidad de capítulo no confirmada: [7]"
+   "estado": "texto",
+   "versiculos": 59,
+   "mapeo": "capitulos"
   },
   "jdt-04": {
    "estado": "texto",
-   "versiculos": 21
+   "versiculos": 60,
+   "mapeo": "capitulos"
   },
   "jdt-05": {
-   "estado": "sin_texto",
-   "versiculos": null,
-   "motivo": "identidad de capítulo no confirmada: [13]"
+   "estado": "texto",
+   "versiculos": 51,
+   "mapeo": "capitulos"
   },
   "jdt-06": {
-   "estado": "sin_texto",
-   "versiculos": null,
-   "motivo": "identidad de capítulo no confirmada: [15]"
+   "estado": "texto",
+   "versiculos": 64,
+   "mapeo": "capitulos"
   },
   "est-01": {
    "estado": "texto",
@@ -858,9 +859,9 @@
    "mapeo": "capitulos"
   },
   "est-03": {
-   "estado": "sin_texto",
-   "versiculos": null,
-   "motivo": "el audio incluye las adiciones griegas de Ester en estos capítulos y la edición de 1836 las separa (palabras Torres Amat/CEE: [(5, 0.68)])"
+   "estado": "texto",
+   "versiculos": 38,
+   "mapeo": "capitulos"
   },
   "est-04": {
    "estado": "texto",

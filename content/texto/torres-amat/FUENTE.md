@@ -36,10 +36,19 @@ PET cuenta los versículos de algunos libros como las biblias inglesas, y el man
 
 PET repite en Sal 42,1 el comienzo del salmo 41. Se corrige con la transcripción de edicionescatolicas.org (salmo 41 de la Vulgata, versículos 1 y 2). El facsímil `AI158` la respalda en un 100 % y un 89 %, y los otros diez versículos coinciden con PET.
 
+## Capítulos completados con la numeración de la Vulgata
+
+Ocho episodios llevan capítulos enteros con los números de Torres Amat, que son los de la Vulgata. Tienen `"mapeo": "capitulos"` y no llevan tiempos: el versículo N puede no ser el N de otra biblia.
+
+- Éxodo 39 a 40 (`ex-18`) y 1 Reyes 9 a 10 (`1re-07`): texto de PET. En Éxodo 40, PET marca como omitidos el 14 y el 15, y en 1 Reyes 9, el 25 y el 26. No falta texto: la edición reparte el capítulo en menos versículos. Se quitan los números vacíos y se sigue contando. Así Éxodo 40 tiene 36 versículos en lugar de 38, y desde el 14 va dos por detrás de la numeración hebrea. 1 Reyes 9 tiene 28. Cada versículo se cotejó con la edición digital o con los facsímiles `AI156` y `AI157`.
+- Tobías 9 a 11 (`tob-04`), Judit 7 a 10 y 12 a 16 (`jdt-03` a `jdt-06`) y Ester 5 a 7 (`est-03`): edición digital, solo versículos ya verificados contra un facsímil. La Vulgata reparte Judit de otro modo que el griego (Judit 16 tiene 31 versículos en lugar de 25) y cuenta Tobías con otra redacción. En Ester 5 a 7 se corrige «aman» por «Aman», una errata de la edición digital.
+
+Ester 5 empieza donde lo hace el texto hebreo. El pasaje griego que otras biblias ponen ahí (la adición D) está en Ester 15 de Torres Amat. Ese capítulo no forma parte de ningún episodio, y el lector lo dice en una nota.
+
 ## Qué queda sin texto
 
-Un episodio sin mapeo seguro queda sin texto. Quedan así Éxodo 40 y 1 Reyes 9 (versículos omitidos cuya numeración no coincide con la Vulgata), los episodios de Tobías 9 a 11, Judit 7 a 16 y Ester 5 a 7, cuyo capítulo 5 no lleva la adición D. El motivo de cada uno consta en `cobertura.json`.
+Ningún episodio. El salmo 10 no tiene texto aparte porque Torres Amat, como la Vulgata, lo une al 9. El único pasaje que no se puede leer es la adición D de Ester.
 
 ## Regenerar
 
-El generador vive fuera del repositorio, en `09_app_web/trabajo/torres-amat-herramientas/generar_texto_torres_amat.py`. Después hay que ejecutar `completar_numeracion.py RUTA_REPO`, que hace lo descrito en las dos secciones anteriores. `exportar_repo.sh` ejecuta los dos.
+El generador vive fuera del repositorio, en `09_app_web/trabajo/torres-amat-herramientas/generar_texto_torres_amat.py`. Después hay que ejecutar `completar_numeracion.py RUTA_REPO`, que completa los episodios por numeración y corrige el salmo 42. Por último, `completar_capitulos.py RUTA_REPO` añade los ocho episodios de la sección anterior. `exportar_repo.sh` ejecuta los tres.
