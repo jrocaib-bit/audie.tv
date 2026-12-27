@@ -1,0 +1,215 @@
+/** Datos de `content/lecturas` contra el texto de Torres Amat del repositorio. Las citas esperadas son de LitCal. */
+import { readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
+import { salmoVulgata, versiculosDeTramos, type VersiculoPanel } from "@audite/domain";
+import { describe, expect, it } from "vitest";
+import { esquemaCapitulos, esquemaLecturas } from "./esquema";
+
+const contenido = path.resolve(import.meta.dirname, "../../../../../content");
+const json = (ruta: string) => JSON.parse(readFileSync(path.join(contenido, ruta), "utf8")) as unknown;
+const crudo = readFileSync(path.join(contenido, "lecturas/2027.json"), "utf8");
+const datos = esquemaLecturas.parse(JSON.parse(crudo));
+const capitulos = esquemaCapitulos.parse(json("lecturas/capitulos.json"));
+const carpetaTexto = path.join(contenido, "texto/torres-amat/es");
+const textos = new Map<string, VersiculoPanel[]>(
+  readdirSync(carpetaTexto).filter((nombre) => nombre.endsWith(".json")).map((nombre) => [
+    nombre.replace(".json", ""),
+    (JSON.parse(readFileSync(path.join(carpetaTexto, nombre), "utf8")) as { versiculos: VersiculoPanel[] }).versiculos,
+  ]),
+);
+const dia = (fecha: string) => {
+  const hallado = datos.dias.find((item) => item.fecha === fecha);
+  if (!hallado) throw new Error(`falta ${fecha}`);
+  return hallado;
+};
+const misa = (fecha: string, id = "dia") => {
+  const hallada = dia(fecha).misas.find((item) => item.id === id);
+  if (!hallada) throw new Error(`falta ${fecha} ${id}`);
+  return hallada;
+};
+const citas = (fecha: string, id = "dia") => misa(fecha, id).lecturas.map((item) => `${item.tipo}: ${item.opciones[0]?.referencia.es ?? item.motivo}`);
+const lecturas = datos.dias.flatMap((item) => item.misas.flatMap((una) => una.lecturas));
+const opciones = lecturas.flatMap((item) => item.opciones);
+const texto = (referencia: string) => {
+  const opcion = opciones.find((item) => item.referencia.es === referencia);
+  if (!opcion?.tramos) throw new Error(`sin tramos: ${referencia}`);
+  return versiculosDeTramos(opcion.tramos, textos) ?? [];
+};
+const domingo = (fecha: string) => new Date(`${fecha}T00:00:00Z`).getUTCDay() === 0;
+
+describe("cobertura del calendario", () => {
+  it("tiene los 5 días de 2026 y los 365 de 2027, seguidos y sin repetir", () => {
+    const esperadas = Array.from({ length: 370 }, (_, i) => new Date(Date.UTC(2026, 11, 27 + i)).toISOString().slice(0, 10));
+    expect(datos.dias.map((item) => item.fecha)).toEqual(esperadas);
+    expect([datos.desde, datos.hasta]).toEqual(["2026-12-27", "2027-12-31"]);
+  });
+
+  it("cada misa trae primera lectura, salmo, aclamación y Evangelio en ese orden", () => {
+    const orden = ["evangelio-procesion", "primera", "salmo", "segunda", "aclamacion", "evangelio"];
+    for (const item of datos.dias) {
+      for (const una of item.misas.filter((m) => m.id !== "vigilia-pascual")) {
+        const tipos = una.lecturas.map((l) => l.tipo);
+        expect(tipos, `${item.fecha} ${una.id}`).toEqual(orden.filter((tipo) => (tipos as string[]).includes(tipo)));
+        for (const tipo of ["primera", "salmo", "aclamacion", "evangelio"]) expect(tipos as string[], `${item.fecha} ${una.id}`).toContain(tipo);
+      }
+      if (domingo(item.fecha) && !item.misas[0]?.lecturas.some((l) => l.motivo === "lecturas-propias-espana")) {
+        expect(item.misas[0]?.lecturas.map((l) => l.tipo), item.fecha).toContain("segunda");
+      }
+    }
+  });
+
+  it("los ciclos cambian el primer domingo de Adviento", () => {
+    for (const item of datos.dias) {
+      expect(item.cicloDominical, item.fecha).toBe(item.fecha < "2027-11-28" ? "B" : "C");
+      expect(item.cicloFerial, item.fecha).toBe(item.fecha < "2027-11-28" ? "impar" : "par");
+    }
+  });
+
+  it("los ids son únicos y el mismo audio siempre son los mismos versículos", () => {
+    expect(new Set(lecturas.map((item) => item.id)).size).toBe(lecturas.length);
+    const porAudio = new Map<string, string>();
+    for (const opcion of opciones) {
+      const tramos = JSON.stringify(opcion.tramos ?? opcion.motivo);
+      expect(porAudio.get(opcion.audioId) ?? tramos, opcion.audioId).toBe(tramos);
+      porAudio.set(opcion.audioId, tramos);
+    }
+  });
+});
+
+describe("España", () => {
+  it("pone cada celebración en su día y con su rango", () => {
+    const esperado: [string, string, string][] = [
+      ["2027-01-06", "Epifanía", "solemnidad"], ["2027-05-09", "Ascensión", "solemnidad"], ["2027-05-20", "Sumo y Eterno Sacerdote", "fiesta"],
+      ["2027-05-30", "Cuerpo y Sangre", "solemnidad"], ["2027-04-26", "Isidoro", "fiesta"], ["2027-07-25", "Santiago", "solemnidad"],
+      ["2027-10-12", "Pilar", "fiesta"], ["2027-10-15", "Teresa de Jesús", "fiesta"], ["2027-04-29", "Catalina", "fiesta"], ["2027-07-23", "Brígida", "fiesta"],
+      ["2027-08-09", "Teresa Benedicta", "fiesta"], ["2027-03-28", "Pascua", "solemnidad"], ["2027-12-08", "Inmaculada", "solemnidad"],
+    ];
+    for (const [fecha, nombre, rango] of esperado) {
+      expect(dia(fecha).celebracion.es).toContain(nombre);
+      expect(dia(fecha).celebracion.rango).toBe(rango);
+    }
+  });
+
+  it("las cuatro fiestas propias sin fuente quedan no disponibles, sin citas de la feria ni del calendario general", () => {
+    for (const fecha of ["2027-04-26", "2027-07-25", "2027-10-12", "2027-10-15"]) {
+      expect(dia(fecha).misas).toHaveLength(1);
+      for (const lectura of misa(fecha).lecturas) expect(lectura).toMatchObject({ estado: "no-disponible", motivo: "lecturas-propias-espana", opciones: [] });
+    }
+  });
+
+  it("separa las misas de los días con varias y no añade vísperas repetidas", () => {
+    const ids = (fecha: string) => dia(fecha).misas.map((item) => item.id);
+    expect(ids("2027-03-25")).toEqual(["crismal", "cena-del-senor"]);
+    expect(ids("2027-03-28")).toEqual(["dia", "tarde"]);
+    expect(ids("2027-12-25")).toEqual(["noche", "aurora", "dia"]);
+    expect(ids("2027-11-02")).toEqual(["esquema-1", "esquema-2", "esquema-3"]);
+    expect(misa("2027-03-27", "vigilia-pascual").lecturas).toHaveLength(18);
+    expect(misa("2027-03-21").lecturas[0]?.tipo).toBe("evangelio-procesion");
+    expect(datos.dias.filter((item) => item.misas.some((m) => m.clase === "vigilia")).map((item) => item.fecha)).toEqual(["2027-05-15", "2027-06-23", "2027-06-28", "2027-08-14", "2027-12-24"]);
+  });
+
+  it("en una memoria manda la feria, salvo las lecturas propias obligatorias", () => {
+    const tito = misa("2027-01-26");
+    expect(tito.propias).toEqual(["primera", "salmo"]);
+    expect(citas("2027-01-26")).toEqual(["primera: 2 Tim 1,1-8", "salmo: Salmo 96 (95),1-2a.2b-3.7-8a.10", "aclamacion: Cf. Mt 11,25", "evangelio: Mc 3,31-35"]);
+    expect(misa("2027-09-15").propias).toContain("evangelio");
+    const memorias = datos.dias.filter((item) => item.celebracion.rango === "memoria-obligatoria");
+    expect(memorias.length).toBeGreaterThan(40);
+    for (const item of memorias) expect(item.misas[0]?.feria, item.fecha).toBeDefined();
+  });
+});
+
+describe("citas y numeración", () => {
+  it("muestra de domingos, ferias y fiestas", () => {
+    expect(citas("2027-01-03")).toEqual(["primera: Eclo 24,1-4.12-16", "salmo: Salmo 147,12-13.14-15.19-20", "segunda: Ef 1,3-6.15-18", "aclamacion: Cf. 1 Tim 3,16", "evangelio: Jn 1,1-18"]);
+    expect(citas("2027-02-17")[0]).toBe("primera: Jon 3,1-10");
+    expect(citas("2027-08-15").at(-1)).toBe("evangelio: Lc 1,39-56");
+    expect(citas("2027-11-28").at(-1)).toBe("evangelio: Lc 21,25-28.34-36");
+  });
+
+  it("todo salmo con versículos lleva los dos números cuando difieren", () => {
+    const salmos = opciones.filter((item) => item.referencia.es.startsWith("Salmo "));
+    expect(salmos.length).toBeGreaterThan(400);
+    for (const { referencia } of salmos) {
+      const [, hebreo = "", vulgata] = referencia.es.match(/^Salmo (\d+)(?: \(([\d-]+)\))?/) ?? [];
+      const completo = salmoVulgata(Number(hebreo));
+      // Salmo 147,12-20 es también el 147 de la Vulgata: no hay segundo número que mostrar.
+      if (completo === hebreo || (hebreo === "147" && !vulgata)) expect(vulgata, referencia.es).toBeUndefined();
+      else expect(completo.split("-"), referencia.es).toEqual(expect.arrayContaining((vulgata ?? "ninguno").split("-")));
+    }
+  });
+
+  it("un salmo sin versículos en la fuente queda incompleto, no entero", () => {
+    const incompletas = opciones.filter((item) => item.estado === "incompleta");
+    expect(incompletas.length).toBeGreaterThan(0);
+    for (const item of incompletas) expect(item).toMatchObject({ motivo: "salmo-sin-versiculos" });
+    expect(incompletas.every((item) => !item.tramos)).toBe(true);
+  });
+});
+
+describe("texto de Torres Amat", () => {
+  it("todos los tramos existen y caen en un episodio con texto", () => {
+    const conTexto = opciones.filter((item) => item.estado === "texto");
+    expect(conTexto.length).toBeGreaterThan(2000);
+    for (const item of conTexto) {
+      const versiculos = versiculosDeTramos(item.tramos ?? [], textos);
+      expect(versiculos?.length, item.referencia.es).toBeGreaterThan(0);
+      expect(new Set(versiculos?.map((v) => v.episodio)), item.referencia.es).toEqual(new Set(item.episodios));
+    }
+  });
+
+  it("los desplazamientos de numeración dan el pasaje correcto, no el mismo número", () => {
+    expect(texto("Is 9,1-6")[0]).toMatchObject({ v: "2", texto: expect.stringContaining("El pueblo que andaba entre tinieblas") as string });
+    expect(texto("Miq 5,1-4a")[0]).toMatchObject({ v: "2", texto: expect.stringContaining("Belén") as string });
+    expect(texto("Gn 32,23-33").map((item) => item.v)).toEqual(["22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32"]);
+    expect(texto("Eclo 3,2-6.12-14").map((item) => item.v)).toEqual(["3", "4", "5", "6", "7", "14", "15", "16", "17"]);
+    expect(texto("Dn 3,25.34-43")[0]?.texto).toContain("Azarías");
+    expect(texto("Dn 3,25.34-43").every((item) => item.cap === 3)).toBe(true);
+    expect(texto("1 Mac 1,10-15.41-43.54-57.62-64").map((item) => item.v)).toEqual(["11", "12", "13", "14", "15", "16", "43", "44", "45", "57", "58", "59", "60", "65", "66", "67"]);
+  });
+
+  it("una cita que cruza capítulos trae los dos, enteros y en orden", () => {
+    const siervo = texto("Is 52,13–53,12");
+    expect(siervo.map((item) => item.ref)).toHaveLength(15);
+    expect([siervo[0]?.cap, siervo.at(-1)?.cap]).toEqual([52, 53]);
+    expect(texto("Mc 14,1–15,47")).toHaveLength(119);
+    expect(opciones.find((item) => item.referencia.es === "Mc 14,1–15,47")?.episodios).toEqual(["mc-07", "mc-08"]);
+  });
+
+  it("sin texto hay motivo, y no se toma otro capítulo", () => {
+    const joel = opciones.filter((item) => /^(Jl|Mal) /.test(item.referencia.es));
+    expect(joel.length).toBeGreaterThan(5);
+    for (const item of joel) expect(item).toMatchObject({ estado: "sin-texto", motivo: "episodio-sin-texto" });
+    for (const item of opciones.filter((o) => /^Salmo 42 \(41\),2/.test(o.referencia.es))) expect(item).toMatchObject({ estado: "sin-texto", motivo: "texto-de-otro-salmo" });
+    for (const item of [...opciones, ...lecturas]) if (item.motivo) expect(datos.motivos[item.motivo], item.motivo).toBeDefined();
+  });
+
+  it("el fichero de lecturas solo lleva referencias: ninguna frase de los versículos", () => {
+    expect(crudo).not.toMatch(/"(texto|versiculos)":/);
+    let revisadas = 0;
+    for (const versiculos of textos.values()) {
+      const frase = versiculos.find((item) => item.texto.length > 60)?.texto.slice(0, 50);
+      if (!frase) continue;
+      revisadas += 1;
+      expect(crudo.includes(frase)).toBe(false);
+    }
+    expect(revisadas).toBeGreaterThan(400);
+  });
+});
+
+describe("capítulos", () => {
+  it("cada capítulo con texto lista todos los episodios que llevan sus versículos", () => {
+    const manifiesto = json("canon/01_canon/manifiesto.json") as { libros: { id: string; capitulos_total: number; episodios: { id: string }[] }[] };
+    for (const libro of manifiesto.libros) {
+      const ficha = capitulos.libros.find((item) => item.id === libro.id);
+      for (let n = 1; n <= libro.capitulos_total; n += 1) {
+        const reales = libro.episodios.map((item) => item.id).filter((id) => textos.get(id)?.some((v) => v.cap === n));
+        const lugar = `${libro.id} ${n}`;
+        if (ficha?.sinTexto?.[String(n)]) {
+          expect(capitulos.motivos[ficha.sinTexto[String(n)] ?? ""], lugar).toBeDefined();
+          if (lugar !== "sal 42") expect(reales, lugar).toEqual([]);
+        } else expect(ficha?.capitulos[String(n)], lugar).toEqual(reales);
+      }
+    }
+  });
+});

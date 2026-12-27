@@ -1,0 +1,223 @@
+/** Rutas de lecturas del día y de capítulo con el texto real de Torres Amat (dominio público) del repositorio. */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { CapituloLectura, LecturasDelDia } from "@audite/domain";
+
+const doble = vi.hoisted(() => ({ email: "ana@audite.tv", status: "none", llamadas: 0 }));
+
+vi.mock("@supabase/supabase-js", () => ({
+  createClient: () => ({
+    auth: {
+      getUser: async () => {
+        doble.llamadas += 1;
+        return { data: { user: { id: "usuario-1", email: doble.email } }, error: null };
+      },
+    },
+    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { status: doble.status }, error: null }) }) }) }),
+  }),
+}));
+
+import { GET as capituloGET } from "../biblia/[libro]/[capitulo]/route";
+import { GET as textoGET } from "../texto/[id]/route";
+import { GET } from "./route";
+
+const cabeceras = (token?: string) => new Headers(token ? { authorization: `Bearer ${token}` } : {});
+const pedir = (query: string, token?: string) => GET(new Request(`http://audite.test/api/lecturas${query}`, { headers: cabeceras(token) }));
+const pedirCapitulo = (libro: string, capitulo: string, token?: string, query = "") =>
+  capituloGET(new Request(`http://audite.test/api/biblia/${libro}/${capitulo}${query}`, { headers: cabeceras(token) }), { params: Promise.resolve({ libro, capitulo }) });
+
+/** 27-1-2027, feria: Heb 10,11-18 · Salmo 110 (109) · aclamación · Mc 4,1-20. */
+const FERIA = "?fecha=2027-01-27";
+const FRASE_EVANGELIO = "enseñar cerca del mar";
+
+beforeEach(() => {
+  Object.assign(doble, { email: "ana@audite.tv", status: "none", llamadas: 0 });
+  vi.stubEnv("NODE_ENV", "test");
+  vi.stubEnv("TEXTO_BIBLICO_ACTIVO", "1");
+  vi.stubEnv("TEXTO_ACCESO", "");
+  vi.stubEnv("TEXTO_FUENTE", "");
+  vi.stubEnv("AUDITE_TEXTO_RUTA", "");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://proyecto.supabase.example");
+  vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "clave-de-prueba");
+  vi.stubEnv("AUDIO_ACCESO", "suscripcion");
+  vi.stubEnv("AUDIO_GRATIS", "");
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+const evangelio = (dia: LecturasDelDia, misa = 0) => dia.misas[misa]?.lecturas.find((item) => item.tipo === "evangelio");
+const conTexto = (dia: LecturasDelDia) => dia.misas.flatMap((m) => m.lecturas).flatMap((l) => l.opciones).filter((o) => o.versiculos);
+
+describe("lecturas del día", () => {
+  it("con acceso trae cita y versículos de cada lectura, y mira la cuenta una sola vez", async () => {
+    doble.status = "active";
+    const respuesta = await pedir(FERIA, "token");
+    expect(respuesta.status).toBe(200);
+    expect(respuesta.headers.get("cache-control")).toBe("private, no-store");
+    expect(respuesta.headers.get("x-robots-tag")).toBe("noindex");
+    const crudo = await respuesta.text();
+    expect(crudo).toContain(FRASE_EVANGELIO);
+    const dia = JSON.parse(crudo) as LecturasDelDia;
+    expect(dia.misas[0]?.lecturas.map((item) => item.tipo)).toEqual(["primera", "salmo", "aclamacion", "evangelio"]);
+    expect(evangelio(dia)?.opciones[0]).toMatchObject({ referencia: "Mc 4,1-20", estado: "texto", audio: null });
+    expect(evangelio(dia)?.opciones[0]?.versiculos).toHaveLength(20);
+    expect(dia.credito).toContain("Torres Amat");
+    expect(doble.llamadas).toBe(1);
+  });
+
+  it("sin sesión da cita, celebración y motivo, y ni una palabra del texto", async () => {
+    const respuesta = await pedir(FERIA);
+    expect(respuesta.status).toBe(200);
+    const crudo = await respuesta.text();
+    expect(crudo).not.toContain(FRASE_EVANGELIO);
+    expect(crudo).not.toContain('"versiculos"');
+    const dia = JSON.parse(crudo) as LecturasDelDia;
+    expect(dia.celebracion.nombre).toBeTruthy();
+    expect(evangelio(dia)).toMatchObject({ estado: "bloqueada", opciones: [{ referencia: "Mc 4,1-20", estado: "bloqueada", motivo: { codigo: "sin-sesion" } }] });
+  });
+
+  it("en los días con más misas tampoco se escapa ningún versículo sin sesión", async () => {
+    // Se compara con lo que sí recibe quien tiene acceso ese mismo día.
+    let frases = 0;
+    for (const fecha of ["2027-03-27", "2027-03-28", "2027-12-25", "2027-11-02", "2027-05-15", "2027-01-26"]) {
+      const cerrado = await (await pedir(`?fecha=${fecha}`)).text();
+      vi.stubEnv("TEXTO_ACCESO", "abierto");
+      const abierto = (await (await pedir(`?fecha=${fecha}`)).json()) as LecturasDelDia;
+      vi.stubEnv("TEXTO_ACCESO", "");
+      const permitidos = new Set(conTexto(JSON.parse(cerrado) as LecturasDelDia).map((o) => o.audioId));
+      for (const opcion of conTexto(abierto).filter((o) => !permitidos.has(o.audioId))) {
+        for (const v of opcion.versiculos ?? []) {
+          frases += 1;
+          expect(cerrado.includes(v.texto)).toBe(false);
+        }
+      }
+    }
+    expect(frases).toBeGreaterThan(300);
+  });
+
+  it("sin suscripción responde sin-permiso en cada lectura", async () => {
+    const dia = (await (await pedir(FERIA, "token")).json()) as LecturasDelDia;
+    expect(evangelio(dia)?.opciones[0]).toMatchObject({ estado: "bloqueada", motivo: { codigo: "sin-permiso" } });
+    expect(conTexto(dia)).toEqual([]);
+  });
+
+  it("abre solo la lectura cuyo episodio es gratis", async () => {
+    vi.stubEnv("AUDIO_GRATIS", "mc-02");
+    const dia = (await (await pedir(FERIA)).json()) as LecturasDelDia;
+    expect(conTexto(dia).flatMap((o) => o.episodios)).toEqual(evangelio(dia)?.opciones[0]?.episodios);
+    expect(dia.misas[0]?.lecturas[0]?.estado).toBe("bloqueada");
+  });
+
+  it("una lectura en dos episodios pide los dos: con uno no sale ni la mitad", async () => {
+    const pasion = async () => evangelio((await (await pedir("?fecha=2027-03-21")).json()) as LecturasDelDia)?.opciones[0];
+    vi.stubEnv("AUDIO_GRATIS", "mc-07");
+    expect(await pasion()).toMatchObject({ episodios: ["mc-07", "mc-08"], estado: "bloqueada" });
+    expect((await pasion())?.versiculos).toBeUndefined();
+    vi.stubEnv("AUDIO_GRATIS", "mc-07,mc-08");
+    expect((await pasion())?.versiculos).toHaveLength(119);
+  });
+
+  it("apagado responde 404 igual que /api/texto, aunque el acceso sea abierto", async () => {
+    vi.stubEnv("TEXTO_BIBLICO_ACTIVO", "");
+    vi.stubEnv("TEXTO_ACCESO", "abierto");
+    const referencia = await textoGET(new Request("http://audite.test/api/texto/gn-01"), { params: Promise.resolve({ id: "gn-01" }) });
+    for (const respuesta of [await pedir(FERIA), await pedir("?fecha=mal"), await pedirCapitulo("gn", "1")]) {
+      expect(respuesta.status).toBe(referencia.status);
+      expect(respuesta.headers.get("cache-control")).toBe(referencia.headers.get("cache-control"));
+      expect(await respuesta.json()).toEqual({ error: "no-encontrado" });
+    }
+  });
+
+  it("fechas malas o fuera de rango no devuelven otro día", async () => {
+    vi.stubEnv("TEXTO_ACCESO", "abierto");
+    for (const mala of ["2027-02-30", "ayer", "2027-1-1", ""]) {
+      const respuesta = await pedir(`?fecha=${mala}`);
+      expect(respuesta.status, mala).toBe(400);
+      expect(await respuesta.json()).toEqual({ error: "fecha-invalida" });
+    }
+    for (const fuera of ["2026-12-26", "2028-01-01"]) {
+      const respuesta = await pedir(`?fecha=${fuera}`);
+      expect(respuesta.status).toBe(404);
+      expect(await respuesta.json()).toMatchObject({ error: "fecha-sin-lecturas", desde: "2026-12-27", hasta: "2027-12-31" });
+    }
+  });
+
+  it("sin fecha manda el día de Madrid", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-06-30T23:30:00Z"));
+    expect(((await (await pedir("")).json()) as LecturasDelDia).fecha).toBe("2027-07-01");
+    vi.setSystemTime(new Date("2027-01-31T22:30:00Z"));
+    expect(((await (await pedir("")).json()) as LecturasDelDia).fecha).toBe("2027-01-31");
+  });
+
+  it("lo que falta lleva motivo y no texto, también con acceso", async () => {
+    vi.stubEnv("TEXTO_ACCESO", "abierto");
+    const santiago = (await (await pedir("?fecha=2027-07-25")).json()) as LecturasDelDia;
+    expect(santiago.color).toBe("rojo");
+    expect(evangelio(santiago)).toMatchObject({ estado: "no-disponible", motivo: { codigo: "lecturas-propias-espana" }, opciones: [] });
+    const ceniza = (await (await pedir("?fecha=2027-02-10")).json()) as LecturasDelDia;
+    expect(ceniza.misas[0]?.lecturas[0]?.opciones[0]).toMatchObject({ referencia: "Jl 2,12-18", estado: "sin-texto", motivo: { codigo: "episodio-sin-texto", texto: expect.stringContaining("Jl 2") as string } });
+    expect(ceniza.misas[0]?.lecturas[0]?.opciones[0]?.versiculos).toBeUndefined();
+  });
+
+  it("en inglés traduce celebración y cita, y dice que no hay texto en ese idioma", async () => {
+    vi.stubEnv("TEXTO_ACCESO", "abierto");
+    const dia = (await (await pedir(`${FERIA}&lang=en`)).json()) as LecturasDelDia;
+    expect(evangelio(dia)?.opciones[0]).toMatchObject({ referencia: "Mark 4:1-20", estado: "sin-texto", motivo: { codigo: "idioma-sin-texto" } });
+    expect(conTexto(dia)).toEqual([]);
+  });
+});
+
+describe("capítulo", () => {
+  it("con acceso trae el capítulo entero con sus tiempos", async () => {
+    doble.status = "active";
+    const respuesta = await pedirCapitulo("gn", "3", "token");
+    expect(respuesta.status).toBe(200);
+    expect(respuesta.headers.get("x-robots-tag")).toBe("noindex");
+    const cuerpo = (await respuesta.json()) as CapituloLectura;
+    expect(cuerpo).toMatchObject({ referencia: "Génesis 3", fuente: "torres-amat", episodios: ["gn-02"], sincronizado: true, audio: null });
+    expect(cuerpo.versiculos.map((v) => v.v)).toEqual(Array.from({ length: 24 }, (_, i) => String(i + 1)));
+    expect(cuerpo.versiculos.every((v) => v.cap === 3 && typeof v.t === "number")).toBe(true);
+  });
+
+  it("une un capítulo repartido en dos episodios y pide acceso a los dos", async () => {
+    vi.stubEnv("AUDIO_GRATIS", "gn-13");
+    const cerrado = await pedirCapitulo("gn", "31");
+    expect(cerrado.status).toBe(401);
+    expect(await cerrado.text()).not.toContain('"versiculos"');
+    vi.stubEnv("AUDIO_GRATIS", "gn-13,gn-14");
+    const cuerpo = (await (await pedirCapitulo("gn", "31")).json()) as CapituloLectura;
+    expect(cuerpo.episodios).toEqual(["gn-13", "gn-14"]);
+    expect(cuerpo.versiculos.map((v) => Number(v.v))).toEqual(Array.from({ length: cuerpo.versiculos.length }, (_, i) => i + 1));
+  });
+
+  it("sin sesión da 401 y sin suscripción 403, con la referencia y sin texto", async () => {
+    for (const [token, estado, error] of [[undefined, 401, "sin-sesion"], ["token", 403, "sin-permiso"]] as const) {
+      const respuesta = await pedirCapitulo("sal", "128", token);
+      expect(respuesta.status).toBe(estado);
+      expect(respuesta.headers.get("cache-control")).toBe("no-store");
+      const crudo = await respuesta.text();
+      expect(JSON.parse(crudo)).toEqual({ error, libro: { id: "sal", nombre: "Salmos" }, capitulo: 128, referencia: "Salmo 128 (127)" });
+      expect(crudo).not.toContain("Bienaventurados");
+    }
+    // Control: con permiso sí aparece la frase buscada.
+    doble.status = "active";
+    expect(await (await pedirCapitulo("sal", "128", "token")).text()).toContain("Bienaventurados");
+  });
+
+  it("sin texto da el motivo, y un capítulo que no existe es 404", async () => {
+    vi.stubEnv("TEXTO_ACCESO", "abierto");
+    for (const [libro, capitulo, codigo] of [["jl", "2", "episodio-sin-texto"], ["sal", "10", "salmo-unido"], ["sal", "42", "texto-de-otro-salmo"]] as const) {
+      const respuesta = await pedirCapitulo(libro, capitulo);
+      expect(respuesta.status).toBe(404);
+      expect(await respuesta.json()).toMatchObject({ error: "sin-texto", motivo: { codigo } });
+    }
+    for (const [libro, capitulo] of [["gn", "51"], ["gn", "0"], ["gn", "01"], ["xx", "1"], ["..", "1"], ["gn", "constructor"], ["__proto__", "1"]] as const) {
+      const respuesta = await pedirCapitulo(libro, capitulo);
+      expect(respuesta.status, `${libro} ${capitulo}`).toBe(404);
+      expect(await respuesta.json()).toEqual({ error: "no-encontrado" });
+    }
+  });
+});

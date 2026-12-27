@@ -52,15 +52,37 @@ function esDecision(valor: UsuarioAudio | DecisionTexto): valor is DecisionTexto
   return "permitido" in valor;
 }
 
-export async function decidirAcceso(request: Request, id: string): Promise<DecisionTexto> {
+/**
+ * Decisor para varios episodios de una misma petición. Las reglas son las de siempre, pero la cuenta se consulta
+ * una sola vez aunque el día tenga muchas lecturas.
+ */
+export function crearDecisor(request: Request): (id: string) => Promise<DecisionTexto> {
   const modo = modoAccesoTexto();
-  if (modo === "abierto") return { permitido: true };
-  if (modo === "como-audio" && esAudioGratis(id, process.env.AUDIO_GRATIS)) return { permitido: true };
   const conSuscripcion = modo === "suscripcion" || audioPideSuscripcion();
-  const obtenido = usuarioSimulado(request) ?? (await usuarioReal(request, conSuscripcion));
-  if (esDecision(obtenido)) return obtenido;
-  if (modo === "suscripcion") {
-    return obtenido.subscriptionStatus === "active" ? { permitido: true } : negado(403, "sin-permiso");
+  let cuenta: Promise<UsuarioAudio | DecisionTexto> | null = null;
+  return async (id) => {
+    if (modo === "abierto") return { permitido: true };
+    if (modo === "como-audio" && esAudioGratis(id, process.env.AUDIO_GRATIS)) return { permitido: true };
+    cuenta ??= Promise.resolve(usuarioSimulado(request) ?? usuarioReal(request, conSuscripcion));
+    const obtenido = await cuenta;
+    if (esDecision(obtenido)) return obtenido;
+    if (modo === "suscripcion") {
+      return obtenido.subscriptionStatus === "active" ? { permitido: true } : negado(403, "sin-permiso");
+    }
+    return puedeEscuchar(obtenido, process.env.AUDIO_ACCESO, process.env.AUDIO_EMAILS_PERMITIDOS) ? { permitido: true } : negado(403, "sin-permiso");
+  };
+}
+
+export async function decidirAcceso(request: Request, id: string): Promise<DecisionTexto> {
+  return crearDecisor(request)(id);
+}
+
+/** Acceso a un texto que ocupa varios episodios: hacen falta todos. Devuelve la primera negativa. */
+export async function decidirTodos(decidir: (id: string) => Promise<DecisionTexto>, ids: readonly string[]): Promise<DecisionTexto> {
+  if (ids.length === 0) return negado(403, "sin-permiso");
+  for (const id of ids) {
+    const decision = await decidir(id);
+    if (!decision.permitido) return decision;
   }
-  return puedeEscuchar(obtenido, process.env.AUDIO_ACCESO, process.env.AUDIO_EMAILS_PERMITIDOS) ? { permitido: true } : negado(403, "sin-permiso");
+  return { permitido: true };
 }

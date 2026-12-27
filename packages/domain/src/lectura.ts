@@ -1,18 +1,156 @@
-export type MarcaTexto = "ficticio" | "dominio-publico";
+import type { CicloDominical, CicloFerial, ColorLiturgico, TiempoId } from "./liturgia";
+import type { VersiculoPanel } from "./texto-panel";
 
-export type VersiculoTexto = {
-  capitulo: number;
-  versiculo: number;
-  texto: string;
-  marca: MarcaTexto;
+/**
+ * Lectura bíblica por capítulo y lecturas de la misa. Lógica pura compartida por la web y la app.
+ * El texto llega de `/api/biblia/<libro>/<capitulo>` y `/api/lecturas?fecha=AAAA-MM-DD`. Aquí no hay versículos.
+ */
+
+/** Versículos seguidos de un capítulo dentro de un episodio, con las etiquetas de Torres Amat. */
+export type TramoLectura = { episodio: string; capitulo: number; desde: string; hasta: string };
+
+export type TipoLectura =
+  | "primera" | "segunda" | "tercera" | "cuarta" | "quinta" | "sexta" | "septima"
+  | "epistola" | "salmo" | "aclamacion" | "evangelio" | "evangelio-procesion";
+
+/** Estado de una lectura en los datos, sin mirar quién la pide. */
+export type EstadoLectura = "texto" | "sin-texto" | "incompleta" | "no-disponible";
+/** `bloqueada`: hay texto, pero quien lo pide no tiene acceso. */
+export type EstadoLecturaServida = EstadoLectura | "bloqueada";
+
+export type VersiculoLectura = VersiculoPanel & { episodio: string };
+
+/** Audio propio de una lectura o un capítulo, con sus tiempos. Todavía no existe ninguno: la API devuelve null. */
+export type AudioLectura = { id: string; tiempos: { indice: number; t: number }[] };
+
+export type MotivoServido = { codigo: string; texto: string };
+
+export type OpcionServida = {
+  clase: "principal" | "alternativa" | "breve";
+  /** Opciones que van juntas en la misma misa (Sagrada Familia, Bautismo del Señor). */
+  conjunto?: number;
+  /** Cita con la numeración del leccionario: «Salmo 128 (127),1-2.3». */
+  referencia: string;
+  referenciaOriginal: string;
+  audioId: string;
+  estado: EstadoLecturaServida;
+  motivo?: MotivoServido;
+  episodios: string[];
+  /** Torres Amat numera estos versículos de otra forma que la cita. */
+  numeracionDistinta?: true;
+  /** Torres Amat traduce la Vulgata, que cuenta este pasaje con otra redacción (Tobías). */
+  otraRecension?: true;
+  versiculos?: VersiculoLectura[];
+  sincronizado?: boolean;
+  audio: AudioLectura | null;
 };
 
-export type CapituloTexto = {
-  libroId: string;
-  capitulo: number;
-  aviso: string;
-  versiculos: VersiculoTexto[];
+export type LecturaServida = { id: string; tipo: TipoLectura; estado: EstadoLecturaServida; motivo?: MotivoServido; opciones: OpcionServida[] };
+
+export type CelebracionServida = { id: string; nombre: string; rango: string };
+
+export type MisaServida = {
+  id: string;
+  nombre: string;
+  clase: "principal" | "alternativa" | "vigilia";
+  color: ColorLiturgico;
+  /** Feria de la que salen las lecturas en una memoria. */
+  feria?: string;
+  /** Lecturas de la memoria que sustituyen a las de la feria. */
+  propias?: TipoLectura[];
+  vigiliaDe?: string;
+  lecturas: LecturaServida[];
 };
+
+export type LecturasDelDia = {
+  fecha: string;
+  idioma: "es" | "en";
+  celebracion: CelebracionServida;
+  otrasCelebraciones: (CelebracionServida & { color: ColorLiturgico })[];
+  color: ColorLiturgico;
+  tiempo: TiempoId;
+  semana: number | null;
+  cicloDominical: CicloDominical;
+  cicloFerial: CicloFerial;
+  notas: string[];
+  credito: string | null;
+  misas: MisaServida[];
+};
+
+export type CapituloLectura = {
+  libro: { id: string; nombre: string };
+  capitulo: number;
+  referencia: string;
+  idioma: "es" | "en";
+  fuente: string;
+  credito: string;
+  muestra: boolean;
+  episodios: string[];
+  sincronizado: boolean;
+  versiculos: VersiculoLectura[];
+  audio: AudioLectura | null;
+};
+
+/** Fecha AAAA-MM-DD que existe en el calendario. */
+export function fechaLecturaValida(valor: unknown): valor is string {
+  if (typeof valor !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(valor)) return false;
+  const dia = new Date(`${valor}T00:00:00Z`);
+  return !Number.isNaN(dia.getTime()) && dia.toISOString().slice(0, 10) === valor;
+}
+
+/** Día natural en España, que es el que manda para las lecturas de hoy. */
+export function diaEnMadrid(ahora: Date): string {
+  const partes = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(ahora);
+  const valor = (tipo: string) => partes.find((parte) => parte.type === tipo)?.value ?? "";
+  return `${valor("year")}-${valor("month")}-${valor("day")}`;
+}
+
+export function rutaLecturas(fecha: string | null, idioma: "es" | "en"): string {
+  return `/api/lecturas?${fecha ? `fecha=${encodeURIComponent(fecha)}&` : ""}lang=${idioma}`;
+}
+
+export function rutaCapitulo(libro: string, capitulo: number, idioma: "es" | "en"): string {
+  return `/api/biblia/${encodeURIComponent(libro)}/${capitulo}?lang=${idioma}`;
+}
+
+/** Número de la Vulgata del salmo hebreo, para el capítulo entero: 128 → «127», 116 → «114-115». */
+export function salmoVulgata(n: number): string {
+  if (n <= 8 || n >= 148) return String(n);
+  if (n <= 10) return "9";
+  if (n <= 113) return String(n - 1);
+  if (n <= 115) return "113";
+  if (n === 116) return "114-115";
+  if (n <= 146) return String(n - 1);
+  return "146-147";
+}
+
+/** «Génesis 1», «Salmo 128 (127)». */
+export function referenciaCapitulo(libro: { id: string; nombre: string }, capitulo: number, idioma: "es" | "en"): string {
+  if (libro.id !== "sal") return `${libro.nombre} ${capitulo}`;
+  const vulgata = salmoVulgata(capitulo);
+  const paren = idioma === "es" && vulgata !== String(capitulo) ? ` (${vulgata})` : "";
+  return `${idioma === "en" ? "Psalm" : "Salmo"} ${capitulo}${paren}`;
+}
+
+/**
+ * Versículos de los tramos, en su orden. Null si falta un episodio o una etiqueta: antes sin texto que con un hueco
+ * o con versículos de otro sitio.
+ */
+export function versiculosDeTramos(tramos: readonly TramoLectura[], textos: ReadonlyMap<string, readonly VersiculoPanel[]>): VersiculoLectura[] | null {
+  if (tramos.length === 0) return null;
+  const salida: VersiculoLectura[] = [];
+  for (const tramo of tramos) {
+    const versiculos = textos.get(tramo.episodio);
+    if (!versiculos) return null;
+    const desde = versiculos.findIndex((item) => item.cap === tramo.capitulo && item.v === tramo.desde);
+    const hasta = versiculos.findIndex((item) => item.cap === tramo.capitulo && item.v === tramo.hasta);
+    if (desde < 0 || hasta < desde) return null;
+    const trozo = versiculos.slice(desde, hasta + 1);
+    if (trozo.some((item) => item.cap !== tramo.capitulo)) return null;
+    salida.push(...trozo.map((item) => ({ ...item, episodio: tramo.episodio })));
+  }
+  return salida;
+}
 
 export type TiempoVersiculo = {
   capitulo: number;
@@ -20,42 +158,6 @@ export type TiempoVersiculo = {
   inicio: number;
   fin: number;
 };
-
-const AVISO = "Texto ficticio de prueba. No es una edición bíblica y no sustituye al texto con licencia, que no está en este repositorio.";
-
-const FIXTURE: Record<string, Record<number, { es: string; en: string }[]>> = {
-  gn: {
-    1: [
-      { es: "FIXTURE", en: "FIXTURE" },
-      { es: "FIXTURE", en: "FIXTURE" },
-      { es: "FIXTURE", en: "FIXTURE" },
-      { es: "FIXTURE", en: "FIXTURE" },
-      { es: "FIXTURE", en: "FIXTURE" },
-    ],
-  },
-};
-
-export function describirFuente(url: string | undefined): { modo: "fixture" | "remota-sin-conectar"; url: string | null } {
-  if (url && url.trim()) return { modo: "remota-sin-conectar", url: url.trim() };
-  return { modo: "fixture", url: null };
-}
-
-export function capituloDePrueba(libroId: string, capitulo: number, locale: string, url: string | undefined): CapituloTexto | null {
-  if (describirFuente(url).modo === "remota-sin-conectar") return null;
-  const filas = FIXTURE[libroId]?.[capitulo];
-  if (!filas) return null;
-  return {
-    libroId,
-    capitulo,
-    aviso: AVISO,
-    versiculos: filas.map((fila, indice) => ({
-      capitulo,
-      versiculo: indice + 1,
-      texto: locale === "en" ? fila.en : fila.es,
-      marca: "ficticio",
-    })),
-  };
-}
 
 export function tiemposDeManifiesto(value: unknown): TiempoVersiculo[] {
   if (!Array.isArray(value)) return [];

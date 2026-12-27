@@ -1,6 +1,6 @@
 "use client";
 
-import { idiomaContenido, PLAYBACK_RATES, SLEEP_CHOICES, CLAVE_MARCADORES, alternarFavorito, capituloDePrueba, citaEnCurso, esFavorito, etiquetaCita, formatClock, fundidoMs, idTextoValido, metadatosReproduccion, nombreCorto, parseMarcadores, playableEpisodes, referenciasDe, segundoDeCita, siguienteEnCola, versiculoEnTiempo, type ReferenciaCruzada, type SleepMinutes } from "@audite/domain";
+import { idiomaContenido, PLAYBACK_RATES, SLEEP_CHOICES, CLAVE_MARCADORES, alternarFavorito, citaEnCurso, esFavorito, etiquetaCita, formatClock, fundidoMs, idTextoValido, metadatosReproduccion, nombreCorto, parseMarcadores, playableEpisodes, referenciasDe, segundoDeCita, siguienteEnCola, versiculoEnTiempo, type ReferenciaCruzada, type SleepMinutes } from "@audite/domain";
 import { Lienzo } from "@/components/sala/lienzo";
 import { Heart, ListMusic, Moon, Pause, Play, Share2, SkipBack, SkipForward } from "lucide-react";
 import { obraDeEpisodio, obraWebp, rotuloObra } from "@audite/content/obras";
@@ -116,7 +116,6 @@ export function ReproductorV2({ textoActivo = false }: { textoActivo?: boolean }
   const cita = episode ? citaEnCurso(episode.scriptureRangeLabel, fraccion) : null;
   const [cap, ver] = (cita ?? "1:1").split(":").map(Number);
   const relacionadas = referenciasDe(refs, { libroId: episode?.bookId ?? "gn", capitulo: cap || 1, versiculo: ver || 1 }).slice(0, 5);
-  const lectura = capituloDePrueba(episode?.bookId ?? "gn", cap || 1, locale, undefined);
   const [sueno, setSueno] = useState<SleepMinutes | "fin" | null>(null);
   const [obraAbierta, setObraAbierta] = useState(false);
   const [hoja, setHoja] = useState<"velocidad" | "sueno" | "cola" | null>(null);
@@ -265,13 +264,6 @@ export function ReproductorV2({ textoActivo = false }: { textoActivo?: boolean }
         ) : null}
         {episodioTexto ? null : <section id="letras" className="relative mx-auto mt-2 w-full max-w-lg scroll-mt-6 px-4 pb-16">
           <h2 className="font-display text-2xl">{cita ?? episode?.scriptureRangeLabel}</h2>
-          <ol className="mt-3 space-y-3">
-            {lectura?.versiculos.map((versiculo) => (
-              <li key={versiculo.versiculo} className={`font-display text-4xl leading-none ${cita === `${versiculo.capitulo}:${versiculo.versiculo}` ? "text-[#F4ECE2]" : "text-[#B7AB9C]"}`}>
-                {versiculo.marca === "ficticio" ? versiculo.versiculo : versiculo.texto}
-              </li>
-            ))}
-          </ol>
         </section>}
         <section className="relative mx-auto mt-8 w-full max-w-lg px-4">
           <h2 className="font-display text-2xl">{es ? "Al margen" : "Margin"}</h2>
