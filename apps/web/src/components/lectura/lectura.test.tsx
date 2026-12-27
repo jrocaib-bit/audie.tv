@@ -105,7 +105,7 @@ describe("lecturas del día", () => {
     expect(aviso[0]!.textContent).toContain("Con una cuenta gratis lees las lecturas de la misa de cada día. No hace falta suscripción.");
     expect(aviso[0]!.textContent).not.toMatch(/Premium|7 días/);
     const next = (enlace: Element) => new URL(enlace.getAttribute("href")!, "https://audite.tv").searchParams.get("next");
-    expect(next(screen.getByRole("link", { name: "Crear cuenta gratis o entrar" }))).toBe(`/es/lecturas?fecha=${HOY}&misa=dia`);
+    expect(next(screen.getByRole("link", { name: "Crear cuenta o entrar" }))).toBe(`/es/lecturas?fecha=${HOY}&misa=dia`);
     expect(next(screen.getByRole("link", { name: "Crea tu cuenta gratis o entra para leerla: Mc 4,1-20" }))).toBe(`/es/lecturas?fecha=${HOY}&misa=dia&lectura=3`);
     expect(await violaciones(container)).toEqual([]);
     expect(screen.getByText("Mc 4,1-20")).toBeTruthy();

@@ -92,6 +92,11 @@
   background: var(--l-actual);
 }
 
+/* El título recibe el foco al llegar a una lectura, para seguir desde ahí. No es un control: sin recuadro. */
+.lectura-seccion h2:focus-visible {
+  outline: none;
+}
+
 /* Misas del día y opciones de una lectura. La elegida va en negrita y las otras se leen como un enlace. */
 .lectura-opcion {
   min-height: 2.75rem;

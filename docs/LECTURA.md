@@ -6,7 +6,17 @@ La web y la app piden el texto al servidor. El texto es el de Torres Amat, de do
 
 Son los mismos que los del texto del reproductor ([TEXTO_REPRODUCTOR.md](TEXTO_REPRODUCTOR.md)): `TEXTO_BIBLICO_ACTIVO`, `TEXTO_ACCESO` y `TEXTO_FUENTE`. Con la función apagada, las dos rutas responden 404 `no-encontrado`, igual que `/api/texto`.
 
-El permiso se mira por episodio. Un capítulo o una lectura que ocupa dos episodios pide acceso a los dos. La app manda la sesión en `Authorization: Bearer <token>`.
+**Las lecturas de la misa son gratis con cualquier cuenta registrada**, sin suscripción ni prueba, digan lo que digan `AUDIO_ACCESO` y `TEXTO_ACCESO`. Los capítulos, el texto del reproductor y el audio siguen las reglas de siempre.
+
+| Quién pide | `/api/lecturas` | `/api/biblia`, `/api/texto` y `/api/audio` |
+|---|---|---|
+| Sin sesión, token que no vale o cuenta anónima (`is_anonymous`) | Solo las lecturas de episodios gratuitos. El resto, `sin-sesion` | Sin cambios |
+| Cuenta registrada | Todas | Sin cambios: hace falta el permiso del audio |
+| Falla el servicio de cuentas | Solo las de episodios gratuitos. El resto, `no-disponible`, que se reintenta | Sin cambios |
+
+La comprobación está en el servidor (`crearDecisorLecturas` y `cuentaRegistrada`). Los capítulos usan `crearDecisor`. De la dirección, `/api/lecturas` solo lee `fecha` y `lang`: no hay forma de pedir otro pasaje que los que constan para ese día.
+
+En los capítulos, el permiso se mira por episodio. Uno que ocupa dos pide acceso a los dos. La app manda la sesión en `Authorization: Bearer <token>`.
 
 ## `GET /api/lecturas?fecha=AAAA-MM-DD&lang=es`
 
@@ -15,14 +25,16 @@ Sin `fecha`, el día de hoy en España (Europe/Madrid). Responde 200 con celebra
 | Estado | Significado |
 |---|---|
 | `texto` | Trae `versiculos` |
-| `bloqueada` | Hay texto, pero falta acceso. El motivo es `sin-sesion` o `sin-permiso` |
+| `bloqueada` | Hay texto, pero falta la cuenta (`sin-sesion`) o no se ha podido comprobar (`no-disponible`) |
 | `sin-texto` | No hay texto fiable para esa cita |
 | `incompleta` | La cita no dice los versículos |
 | `no-disponible` | No hay cita |
 
 Todo lo que no es `texto` lleva `motivo: { codigo, texto }` y nunca `versiculos`. El motivo está en la opción, o en la lectura si no hay opciones.
 
-Los datos de 2027 están completos: con acceso, todas las lecturas en español llegan como `texto`. Los otros estados quedan para un fallo o para otro año con huecos. Si la aclamación del día es una fórmula litúrgica y no un pasaje de la Biblia, los datos la marcan con `oculta` y la respuesta no la trae. En la Vigilia Pascual tampoco viene, porque el salmo 118 hace de aclamación.
+`audioCerrado` lista los episodios de la opción que `/api/audio` negaría a quien pide. Solo informa. Si no se ha podido saber, no viene.
+
+Los datos de 2027 están completos: con cuenta, todas las lecturas en español llegan como `texto`. Los otros estados quedan para un fallo o para otro año con huecos. Si la aclamación del día es una fórmula litúrgica y no un pasaje de la Biblia, los datos la marcan con `oculta` y la respuesta no la trae. En la Vigilia Pascual tampoco viene, porque el salmo 118 hace de aclamación.
 
 Errores: 400 `fecha-invalida`, 404 `fecha-sin-lecturas` (con `desde` y `hasta`) y 503 `no-disponible`.
 
@@ -35,6 +47,19 @@ Errores: 400 `fecha-invalida`, 404 `fecha-sin-lecturas` (con `desde` y `hasta`) 
 Cada versículo conserva el segundo `t` del máster de su `episodio`, si existe. `sincronizado` dice si hay tiempos suficientes para resaltar. `audio` está previsto para el audio propio de cada lectura y hoy siempre es `null`. `audioId` depende solo de la cita: el mismo pasaje en dos días tiene el mismo id.
 
 «Escuchar» empieza en el `t` del primer versículo que se lee de ese episodio (`entradasDeAudio`), también si el episodio ya estaba cargado o a medias. Si el pasaje no trae tiempos, empieza desde el principio. En la web el segundo viaja en el enlace al reproductor (`&t=`). En la app se conserva si hay que entrar en la cuenta o reintentar tras un fallo.
+
+Leer gratis no abre el audio. En las lecturas del día, si el episodio está en `audioCerrado`, el botón dice «· Premium» y en la web lleva a la ficha pública en vez de al reproductor.
+
+## Registrarse y volver a la lectura
+
+Sin sesión, las lecturas del día explican que se leen con una cuenta gratis y llevan a entrar, desde el aviso o desde cada lectura cerrada. El aviso de los capítulos es otro y no cambia.
+
+El sitio de vuelta es `/{es|en}/lecturas?fecha=…&misa=…&lectura=…&opcion=…`. `misa` es su id, y `lectura` y `opcion` son posiciones desde 1. Lo que no existe ese día se ignora (`lugarInicial`).
+
+`rutaInternaSegura` valida esa dirección: solo esos parámetros, en ese orden y con una fecha real. Cualquier otra cosa se descarta y se va a `/escuchar`.
+
+- **Web.** Viaja en `next` a `/[lang]/entrar`, que la guarda en el navegador. `/auth/callback` la usa tras el enlace del correo, Apple o Google. El enlace del correo hay que abrirlo en el mismo navegador.
+- **App.** La hoja de cuenta se cierra al entrar y deja ver la lectura. La ruta se guarda también en el dispositivo (`apps/mobile/src/lecturas/vuelta.ts`) por si el enlace del correo abre la app desde cero. Al cerrar la hoja se borra.
 
 ## Inglés
 
@@ -77,6 +102,8 @@ Con `TEXTO_BIBLICO_ACTIVO` apagado no hay tarjeta ni entradas para leer, `/[lang
 
 `apps/mobile/src/lecturas/almacen.ts` guarda en el dispositivo los días y capítulos cargados y precarga los 7 días siguientes.
 
+- Funciona igual con una cuenta gratuita y con suscripción.
+- Un día guardado cuando las lecturas pedían suscripción (`sin-permiso`) cuenta como no guardado: se vuelve a pedir en cuanto hay red. Los capítulos conservan sus reglas.
 - La copia pertenece a la cuenta que la descargó. Se borra al cerrar sesión o al cambiar de cuenta, y una respuesta que llega tarde de la cuenta anterior se descarta.
 - Caduca a los 30 días y guarda 80 elementos como máximo. Durante 10 minutos se usa sin volver a pedirla.
 - Sin red se muestra lo guardado con un aviso. Si no hay copia, la pantalla lo dice y ofrece reintentar.
