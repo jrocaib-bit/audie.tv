@@ -41,7 +41,7 @@ import {
 } from "@audite/domain";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getLocales } from "expo-localization";
-import { parseEpisodioActual } from "./actual";
+import { parseEpisodioActual, segundoDeArranque } from "./actual";
 import { decidirReproduccion, episodiosDeReto } from "./acceso";
 import { crearCacheAudio, necesitaRenovar, resolverAudio, type CacheAudio, type ErrorAudio } from "./audio-url";
 import { supabaseApp, tokenAcceso } from "./auth";
@@ -101,11 +101,13 @@ type MobileLibrary = {
   /** Episodio que se quiso escuchar sin cuenta; arranca solo al entrar. */
   pendiente: string | null;
   setPendiente: (id: string | null) => void;
+  /** Segundo en el que se quiso empezar el pendiente. Undefined si no se pidió ninguno. */
+  pendienteEn: number | undefined;
   /** Estado de la carga del audio del episodio actual. */
   estadoAudio: "inactivo" | "cargando" | "listo" | "error";
   errorAudio: ErrorAudio | null;
-  /** Carga el episodio y lo reproduce. Si ya es el actual, solo reanuda. */
-  playEpisode: (id: string, opciones?: { contexto?: ContextoCola; pos?: number }) => void;
+  /** Carga el episodio y lo reproduce. Si ya es el actual, solo reanuda. Con `segundo` arranca ahí en los dos casos. */
+  playEpisode: (id: string, opciones?: { contexto?: ContextoCola; pos?: number; segundo?: number }) => void;
   /** Cola de escucha del contexto (reto, camino o libro) y posición actual. */
   contexto: ContextoCola;
   colaIds: string[];
@@ -171,6 +173,7 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
   const sesionRef = useRef<Sesion | null>(null);
   sesionRef.current = sesion;
   const [pendiente, setPendienteEstado] = useState<string | null>(null);
+  const [pendienteEn, setPendienteEn] = useState<number | undefined>(undefined);
   const setPendiente = useCallback((id: string | null) => {
     setPendienteEstado(id);
     if (id) void AsyncStorage.setItem(CLAVE_PENDIENTE, id);
@@ -184,6 +187,8 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
   settingsRef.current = settings;
   const loadToken = useRef(0);
   const ultimoTerminado = useRef<string | null>(null);
+  /** Segundo pedido para un episodio que todavía no ha cargado. Si falla, reintentar vuelve a ese segundo. */
+  const segundoPedido = useRef<{ id: string; segundo: number } | null>(null);
   const currentIdRef = useRef<string | null>(null);
   const loadedIdRef = useRef<string | null>(null);
   currentIdRef.current = currentId;
@@ -295,7 +300,7 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
   );
 
   const loadEpisode = useCallback(
-    async (target: Episode, reproducir = true) => {
+    async (target: Episode, reproducir = true, segundo?: number) => {
       const token = ++loadToken.current;
       playedSinceLoad.current = false;
       ultimoTerminado.current = null;
@@ -337,7 +342,9 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
         if (ids.length > 1) playlist.skipTo(ids.length - 1);
         playlist.playbackRate = settingsRef.current.rate;
         const resume = resumePosition(progressRef.current.episodes[target.id], target.durationSeconds);
-        if (resume > 0) void playlist.seekTo(resume);
+        const inicio = segundoDeArranque(segundo, resume, target.durationSeconds);
+        if (inicio > 0) void playlist.seekTo(inicio);
+        segundoPedido.current = null;
         refrescarBloqueo(ids.length - 1);
         setLoadedId(target.id);
         playedSinceLoad.current = true;
@@ -357,7 +364,7 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
   const renovarRef = useRef<(reproducir: boolean) => boolean>(() => false);
   const playEpisodeRef = useRef<(id: string) => void>(() => undefined);
   const reproducirEpisodio = useCallback(
-    (id: string, opciones: { forzar?: boolean; contexto?: ContextoCola; pos?: number; reproducir?: boolean } = {}) => {
+    (id: string, opciones: { forzar?: boolean; contexto?: ContextoCola; pos?: number; reproducir?: boolean; segundo?: number } = {}) => {
       const target = episodiosPorId.get(id);
       if (!target) return;
       // El contexto: el que se pide, o el actual si el episodio está en su cola, o su libro.
@@ -371,10 +378,20 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
       const pos = opciones.pos ?? posicionEn(cola, id, opciones.contexto ? opciones.contexto.pos ?? 0 : contextoRef.current.pos ?? 0);
       fijarContexto({ ...ctx, pos: pos < 0 ? 0 : pos });
       if (!opciones.forzar && target.id === currentIdRef.current && loadedIdRef.current === target.id) {
-        if (renovarRef.current(true)) return;
-        reafirmarSesion();
-        playlist.play();
-        return;
+        if (opciones.segundo === undefined) {
+          if (renovarRef.current(true)) return;
+          reafirmarSesion();
+          playlist.play();
+          return;
+        }
+        // Con un segundo pedido se salta dentro de lo cargado. Si la URL ya caduca, se recarga abajo desde ese segundo.
+        if (!necesitaRenovar(expirasRef.current.get(target.id), Date.now())) {
+          ultimoTerminado.current = null;
+          void playlist.seekTo(segundoDeArranque(opciones.segundo, 0, target.durationSeconds));
+          reafirmarSesion();
+          playlist.play();
+          return;
+        }
       }
       currentIdRef.current = target.id;
       setCurrentId(target.id);
@@ -385,6 +402,7 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
         loadToken.current += 1;
         setLoadedId(null);
         setPendiente(target.id);
+        setPendienteEn(opciones.segundo);
         setErrorAudio("entrar");
         setEstadoAudio("error");
         return;
@@ -398,7 +416,10 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
       }
       setEstadoAudio("cargando");
       setErrorAudio(null);
-      void loadEpisode(target, opciones.reproducir ?? true);
+      const sinCargar = opciones.forzar && segundoPedido.current?.id === target.id ? segundoPedido.current.segundo : undefined;
+      const segundo = opciones.segundo ?? sinCargar;
+      segundoPedido.current = segundo === undefined ? null : { id: target.id, segundo };
+      void loadEpisode(target, opciones.reproducir ?? true, segundo);
     },
     [fijarContexto, loadEpisode, playlist, setPendiente],
   );
@@ -701,6 +722,7 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
     sesion,
     pendiente,
     setPendiente,
+    pendienteEn,
     currentEpisode: episode,
     cargadoId: loadedId,
     tieneActualGuardado,

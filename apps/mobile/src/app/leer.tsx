@@ -58,7 +58,7 @@ export default function Leer() {
       </View>
       {ficha?.unido ? <Text style={{ color: p.suave, fontFamily: fonts.sans, fontSize: 16, lineHeight: 23, marginTop: 8 }}>{ficha.unido.nota[lang]}</Text> : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
-        <Escuchar p={p} lang={lang} episodios={ficha ? destinosDeCapitulo(ficha).map((destino) => destino.id) : []} nombre={nombreDeCapitulo(libro, capitulo, lang)} />
+        <Escuchar p={p} lang={lang} episodios={ficha ? destinosDeCapitulo(ficha).map((destino) => destino.id) : []} versiculos={estado?.tipo === "listo" ? estado.capitulo.versiculos : undefined} cargando={!estado} nombre={nombreDeCapitulo(libro, capitulo, lang)} />
       </View>
       <AvisoCopia p={p} lang={lang} aviso={estado?.tipo === "listo" ? resultado!.aviso : null} />
 

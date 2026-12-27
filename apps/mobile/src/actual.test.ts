@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { episodioAMedias, parseEpisodioActual } from "./actual";
+import { episodioAMedias, parseEpisodioActual, segundoDeArranque } from "./actual";
 
 describe("episodio actual", () => {
   it("valida el id guardado y cae en el de por defecto", () => {
@@ -8,6 +8,13 @@ describe("episodio actual", () => {
     expect(parseEpisodioActual("zz-99", ["gn-01"], "gn-01")).toBe("gn-01");
     expect(parseEpisodioActual(null, ["gn-01"], null)).toBeNull();
     expect(parseEpisodioActual(42, ["gn-01"], "gn-01")).toBe("gn-01");
+  });
+  it("arranca donde se pide, y donde se dejó si no se pide nada", () => {
+    expect(segundoDeArranque(undefined, 42, 600)).toBe(42);
+    expect(segundoDeArranque(94.8, 42, 600)).toBe(94.8);
+    expect(segundoDeArranque(0, 42, 600)).toBe(0);
+    expect(segundoDeArranque(900, 42, 600)).toBe(600);
+    expect(segundoDeArranque(Number.NaN, 42, 600)).toBe(42);
   });
   it("elige el episodio a medias más reciente", () => {
     const eps = {

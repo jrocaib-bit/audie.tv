@@ -7,6 +7,15 @@ export function parseEpisodioActual(valor: unknown, validos: readonly string[], 
   return porDefecto;
 }
 
+/**
+ * Segundo en el que arranca un episodio: el que se pide, sin salirse de su duración, o donde se dejó.
+ * Pedir el 0 es empezar por el principio aunque estuviera a medias.
+ */
+export function segundoDeArranque(pedido: number | undefined, guardado: number, duracion: number): number {
+  if (pedido === undefined || !Number.isFinite(pedido)) return guardado;
+  return Math.min(Math.max(pedido, 0), duracion);
+}
+
 type Avance = { positionSeconds: number; updatedAt: string; completed: boolean };
 
 /** Episodio a medias más reciente (si lo hay). */

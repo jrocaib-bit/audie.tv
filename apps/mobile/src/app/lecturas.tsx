@@ -23,13 +23,15 @@ import {
   type LecturaServida,
   type LecturasDelDia,
 } from "@audite/domain";
+import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, Text, View, type ScrollViewInstance } from "react-native";
+import { Pressable, ScrollView, Text, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from "react-native";
 import { Calendario, CeldaDia, abrirLinea } from "../lecturas/calendario";
 import { Aviso, AvisoCopia, AvisoCuenta, AvisoFuente, BotonLectura, COLUMNA, CabeceraLectura, ControlesTexto, Escuchar, FlechaAtras, PuntoColor, Rotulo, Versiculos, useVolver, type Idioma, type PaletaTexto } from "../lecturas/piezas";
 import { useDia, useHoyMadrid, usePreferenciasTexto, useRangoLecturas } from "../lecturas/useLecturas";
 import { fonts } from "../theme";
+import { Icono } from "../ui/Icono";
 import { useMovimientoReducido, useTema } from "../ui/tema";
 
 const ALTO_INDICE = 60;
@@ -114,7 +116,8 @@ function Dia({ p, lang, dia, tamano, cabecera, aviso, onReintentar }: { p: Palet
   const indice = useRef<ScrollViewInstance>(null);
   const cuerpoY = useRef(0);
   const posiciones = useRef(new Map<number, number>());
-  const pastillas = useRef(new Map<number, number>());
+  const pastillas = useRef(new Map<number, { x: number; ancho: number }>());
+  const fila = useFila(indice, !reducir);
   const misa = dia.misas.find((item) => item.id === misaId) ?? dia.misas[0];
   const vacia = misa ? motivoDeMisaVacia(misa) : null;
   const lecturas = vacia ? [] : (misa?.lecturas ?? []);
@@ -130,8 +133,10 @@ function Dia({ p, lang, dia, tamano, cabecera, aviso, onReintentar }: { p: Palet
     lista.current?.scrollTo({ y: Math.max(0, cuerpoY.current + (posiciones.current.get(i) ?? 0) - ALTO_INDICE), animated: !reducir });
   };
   useEffect(() => {
-    indice.current?.scrollTo({ x: Math.max(0, (pastillas.current.get(visible) ?? 0) - 22), animated: !reducir });
-  }, [visible, reducir]);
+    // Al centro, para que la flecha de ningún lado tape la pestaña activa.
+    const pastilla = pastillas.current.get(visible);
+    if (pastilla) indice.current?.scrollTo({ x: Math.max(0, pastilla.x + pastilla.ancho / 2 - fila.ancho / 2), animated: !reducir });
+  }, [visible, reducir, fila.ancho]);
 
   return (
     <ScrollView
@@ -169,13 +174,15 @@ function Dia({ p, lang, dia, tamano, cabecera, aviso, onReintentar }: { p: Palet
       </View>
       {lecturas.length > 0 ? (
         <View style={{ height: ALTO_INDICE, backgroundColor: p.fondo, borderBottomWidth: 1, borderColor: p.borde }}>
-          <ScrollView ref={indice} horizontal showsHorizontalScrollIndicator={false} accessibilityLabel={tx.indice} contentContainerStyle={{ gap: 8, paddingHorizontal: 22, alignItems: "center", height: ALTO_INDICE - 1 }}>
+          <ScrollView ref={indice} horizontal showsHorizontalScrollIndicator={false} accessibilityLabel={tx.indice} {...fila.eventos} contentContainerStyle={{ gap: 8, paddingHorizontal: 22, alignItems: "center", height: ALTO_INDICE - 1 }}>
             {rotulos.map((rotulo, i) => (
-              <View key={`${rotulo}-${i}`} onLayout={(evento) => pastillas.current.set(i, evento.nativeEvent.layout.x)}>
+              <View key={`${rotulo}-${i}`} onLayout={(evento) => pastillas.current.set(i, { x: evento.nativeEvent.layout.x, ancho: evento.nativeEvent.layout.width })}>
                 <BotonLectura p={p} texto={rotulo} activo={i === visible} onPress={() => irA(i)} />
               </View>
             ))}
           </ScrollView>
+          {fila.antes ? <MasLecturas p={p} lado="antes" onPress={() => fila.mover(-1)} /> : null}
+          {fila.despues ? <MasLecturas p={p} lado="despues" onPress={() => fila.mover(1)} /> : null}
         </View>
       ) : null}
       <View onLayout={(evento) => { cuerpoY.current = evento.nativeEvent.layout.y; }}>
@@ -190,6 +197,38 @@ function Dia({ p, lang, dia, tamano, cabecera, aviso, onReintentar }: { p: Palet
       </View>
       {hayTexto && dia.credito ? <View style={COLUMNA}><AvisoFuente p={p}>{textosPanel(lang).avisoTorresAmat}</AvisoFuente></View> : null}
     </ScrollView>
+  );
+}
+
+/** Hacia dónde queda índice por ver, para enseñar la flecha de ese lado. */
+function useFila(lista: React.RefObject<ScrollViewInstance | null>, animar: boolean) {
+  const [x, setX] = useState(0);
+  const [ancho, setAncho] = useState(0);
+  const [total, setTotal] = useState(0);
+  return {
+    ancho,
+    antes: x > 4,
+    despues: ancho > 0 && x + ancho < total - 4,
+    mover: (sentido: -1 | 1) => lista.current?.scrollTo({ x: Math.min(Math.max(x + sentido * ancho * 0.6, 0), Math.max(total - ancho, 0)), animated: animar }),
+    eventos: {
+      scrollEventThrottle: 32,
+      onScroll: (evento: NativeSyntheticEvent<NativeScrollEvent>) => setX(evento.nativeEvent.contentOffset.x),
+      onLayout: (evento: LayoutChangeEvent) => setAncho(evento.nativeEvent.layout.width),
+      onContentSizeChange: (nuevo: number) => setTotal(nuevo),
+    },
+  };
+}
+
+/** La fila se desvanece bajo una flecha que la mueve. El lector de pantalla ya recorre las pestañas una a una. */
+function MasLecturas({ p, lado, onPress }: { p: PaletaTexto; lado: "antes" | "despues"; onPress: () => void }) {
+  const antes = lado === "antes";
+  const colores = [`${p.fondo}00`, p.fondo] as const;
+  return (
+    <Pressable testID={`mas-${lado}`} accessible={false} focusable={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden aria-hidden onPress={onPress} style={{ position: "absolute", top: 0, bottom: 0, width: 64, ...(antes ? { left: 0 } : { right: 0 }) }}>
+      <LinearGradient colors={colores} locations={[0, 0.55]} start={{ x: antes ? 1 : 0, y: 0 }} end={{ x: antes ? 0 : 1, y: 0 }} style={{ flex: 1, justifyContent: "center", alignItems: antes ? "flex-start" : "flex-end", paddingHorizontal: 10 }}>
+        {antes ? <FlechaAtras color={p.numero} /> : <Icono nombre="chevron" size={18} color={p.numero} />}
+      </LinearGradient>
+    </Pressable>
   );
 }
 
@@ -229,7 +268,7 @@ function Lectura({ p, lang, lectura, elegida, tamano, onElegir, children }: { p:
         <Text style={nota}>{opcion?.estado === "bloqueada" ? tx.bloqueada : (opcion?.motivo?.texto ?? lectura.motivo?.texto ?? tx.noDisponible)}</Text>
       )}
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 20 }}>
-        {opcion ? <Escuchar p={p} lang={lang} episodios={opcion.episodios} nombre={opcion.referencia} /> : null}
+        {opcion ? <Escuchar p={p} lang={lang} episodios={opcion.episodios} versiculos={opcion.versiculos} nombre={opcion.referencia} /> : null}
         {children}
       </View>
     </View>

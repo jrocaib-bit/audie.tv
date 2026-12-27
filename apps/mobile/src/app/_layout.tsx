@@ -45,11 +45,11 @@ function Shell() {
     if (!listoPendiente) return;
     library.setPendiente(null);
     if (path === "/cuenta") router.back();
-    const espera = setTimeout(() => {
-      library.playEpisode(listoPendiente);
+    // Sin limpieza: vaciar el pendiente repite este efecto, y cancelar aquí el temporizador dejaba el episodio sin arrancar.
+    setTimeout(() => {
+      library.playEpisode(listoPendiente, { segundo: library.pendienteEn });
       router.navigate("/ahora");
     }, 150);
-    return () => clearTimeout(espera);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listoPendiente]);
 

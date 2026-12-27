@@ -3,6 +3,7 @@ import {
   PALETA_TEXTO,
   TAMANOS_TEXTO,
   corteAntes,
+  entradasDeAudio,
   textosLectura,
   textosPanel,
   versiculoQueSuena,
@@ -180,19 +181,22 @@ export function Aviso({ p, texto, accion, onAccion }: { p: PaletaTexto; texto: s
   );
 }
 
-/** Un botón por episodio. Los que todavía no tienen audio en la app lo dicen. */
-export function Escuchar({ p, lang, episodios, nombre }: { p: PaletaTexto; lang: Idioma; episodios: readonly string[]; nombre: string }) {
+/**
+ * Un botón por episodio. Los que todavía no tienen audio en la app lo dicen. Empieza en el primer versículo del pasaje
+ * o, sin tiempos, por el principio del episodio. `cargando`: aún no se sabe si hay tiempos.
+ */
+export function Escuchar({ p, lang, episodios, versiculos, nombre, cargando }: { p: PaletaTexto; lang: Idioma; episodios: readonly string[]; versiculos: readonly VersiculoLectura[] | undefined; nombre: string; cargando?: boolean }) {
   const { library } = useTema();
   const reproducir = useReproducir();
   const tx = textosLectura(lang);
   if (episodios.length === 0) return null;
-  const grabados = episodios.filter((id) => library.catalog.episodes.some((episodio) => episodio.id === id));
+  const grabados = entradasDeAudio(episodios, versiculos).filter(({ id }) => library.catalog.episodes.some((episodio) => episodio.id === id));
   if (grabados.length === 0) return <Text style={{ color: p.suave, fontFamily: fonts.sans, fontSize: 14, lineHeight: 20 }}>{tx.enPreparacion}</Text>;
   return (
     <>
-      {grabados.map((id) => {
+      {grabados.map(({ id, segundo = 0 }) => {
         const texto = episodios.length > 1 ? tx.escucharParte(episodios.indexOf(id) + 1, episodios.length) : tx.escucharEpisodio;
-        return <BotonLectura key={id} p={p} icono="play" texto={texto} label={`${texto}. ${nombre}`} onPress={() => reproducir(id, { contexto: { tipo: "libro", id: id.split("-")[0] ?? "" } })} />;
+        return <BotonLectura key={id} p={p} icono="play" texto={texto} label={`${texto}. ${nombre}`} disabled={cargando} onPress={() => reproducir(id, { segundo, contexto: { tipo: "libro", id: id.split("-")[0] ?? "" } })} style={{ opacity: 1 }} />;
       })}
     </>
   );

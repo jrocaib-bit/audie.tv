@@ -10,16 +10,16 @@ export function useReproducir() {
   const router = useRouter();
   const grabados = useMemo(() => new Set(library.catalog.episodes.map((e) => e.id)), [library.catalog.episodes]);
   return useCallback(
-    (id: string, opciones: { contexto?: ContextoCola; pos?: number; abrir?: boolean } = {}): DecisionPlay => {
+    (id: string, opciones: { contexto?: ContextoCola; pos?: number; abrir?: boolean; segundo?: number } = {}): DecisionPlay => {
       const decision = decidirReproduccion({ id, grabado: grabados.has(id), haySesion: Boolean(library.sesion) });
       if (decision === "proximamente") return decision;
       if (decision === "cuenta") {
         // Se fija la cola antes de pedir la cuenta: al entrar, arranca desde el mismo sitio.
-        library.playEpisode(id, { contexto: opciones.contexto, pos: opciones.pos });
+        library.playEpisode(id, { contexto: opciones.contexto, pos: opciones.pos, segundo: opciones.segundo });
         router.push("/cuenta");
         return decision;
       }
-      library.playEpisode(id, { contexto: opciones.contexto, pos: opciones.pos });
+      library.playEpisode(id, { contexto: opciones.contexto, pos: opciones.pos, segundo: opciones.segundo });
       if (opciones.abrir !== false) router.push("/ahora");
       return decision;
     },
