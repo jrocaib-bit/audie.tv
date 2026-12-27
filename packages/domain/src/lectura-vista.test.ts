@@ -20,6 +20,8 @@ import {
   nombreDeMes,
   rotulosDelIndice,
   semanaDe,
+  tiraDeDias,
+  diaCorto,
   semanasDelMes,
   sumarDias,
   sumarMeses,
@@ -75,6 +77,29 @@ describe("fechas", () => {
       const ahora = new Date(hora);
       if (diaEnMadrid(ahora) !== formato.format(ahora)) throw new Error(ahora.toISOString());
     }
+  });
+});
+
+describe("tira de días", () => {
+  const rango = { desde: "2026-12-27", hasta: "2027-12-31" };
+  it("es la semana de lunes a domingo dentro del rango y se desplaza en los bordes", () => {
+    expect(tiraDeDias("2027-01-27", rango)).toEqual(semanaDe("2027-01-27"));
+    expect(tiraDeDias("2026-12-27", rango)).toEqual(["2026-12-27", "2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02"]);
+    expect([tiraDeDias("2027-12-31", rango)[0], tiraDeDias("2027-12-31", rango)[6]]).toEqual(["2027-12-25", "2027-12-31"]);
+    expect(tiraDeDias("2028-02-01", rango)).toEqual(tiraDeDias("2027-12-31", rango));
+    expect(tiraDeDias("2020-01-01", rango)).toEqual(tiraDeDias("2026-12-27", rango));
+  });
+  it("todos los días del rango salen en su tira, sin días de fuera", () => {
+    for (let dia = rango.desde; dia <= rango.hasta; dia = sumarDias(dia, 1)) {
+      const tira = tiraDeDias(dia, rango);
+      expect(tira).toContain(dia);
+      expect(tira[0]! >= rango.desde && tira[6]! <= rango.hasta).toBe(true);
+    }
+  });
+  it("sin rango conocido es la semana, y un rango más corto que una semana empieza en su primer día", () => {
+    expect(tiraDeDias("2026-12-27", null)).toEqual(semanaDe("2026-12-27"));
+    expect(tiraDeDias("2027-03-03", { desde: "2027-03-03", hasta: "2027-03-03" })[0]).toBe("2027-03-03");
+    expect([diaCorto("2026-12-27", "es"), diaCorto("2026-12-28", "en")]).toEqual(["dom", "Mon"]);
   });
 });
 

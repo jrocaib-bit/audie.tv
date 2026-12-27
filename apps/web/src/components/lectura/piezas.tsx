@@ -54,7 +54,7 @@ export function PuntoColor({ color }: { color: ColorLiturgico }) {
 export function ControlesTexto({ lang, tamano, modo, onTamano, onModo }: { lang: IdiomaLectura; tamano: number; modo: ModoTexto; onTamano: (delta: -1 | 1) => void; onModo: () => void }) {
   const tx = textosPanel(lang);
   return (
-    <div role="group" aria-label={textosLectura(lang).ajustes} className="flex shrink-0 items-center gap-1">
+    <div role="group" aria-label={textosLectura(lang).ajustes} className="flex shrink-0 items-center">
       <button type="button" className="lectura-boton lectura-redondo" aria-label={tx.menos} disabled={tamano === 0} onClick={() => onTamano(-1)}>
         <span className="text-sm">A</span>
       </button>

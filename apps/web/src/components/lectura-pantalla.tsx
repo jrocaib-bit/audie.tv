@@ -2,7 +2,7 @@
 
 import { useLibrary } from "@/components/library";
 
-/** `/leer` con la función apagada. Encendida, la página pinta `LectorCapitulo`. */
+/** `/leer` con la función apagada. Encendida, la página lleva a `/[lang]/biblia/leer`. */
 export function LecturaPantalla() {
   const { settings } = useLibrary();
   const es = settings.uiLocale === "es";

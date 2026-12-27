@@ -19,9 +19,12 @@ export default async function Page({ params }: { params: Promise<{ lang: string 
   const { lang } = await params;
   const hoy = diaEnMadrid(new Date());
   const rango = (await rangoDeLecturas()) ?? { desde: hoy, hasta: hoy };
+  // El contenedor ocupa sitio desde el principio. Sin él, Next no encuentra nada que subir y se llega con la página a medio bajar.
   return (
-    <Suspense>
-      <LecturasDia lang={lang === "en" ? "en" : "es"} hoy={hoy} rango={rango} />
-    </Suspense>
+    <div className="min-h-dvh">
+      <Suspense>
+        <LecturasDia lang={lang === "en" ? "en" : "es"} hoy={hoy} rango={rango} />
+      </Suspense>
+    </div>
   );
 }

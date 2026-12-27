@@ -53,6 +53,19 @@ export function acotarFecha(fecha: string, rango: RangoFechas): string {
   return fecha < rango.desde ? rango.desde : fecha > rango.hasta ? rango.hasta : fecha;
 }
 
+/**
+ * Los siete días de la tira. Es la semana de `fecha`, de lunes a domingo, salvo en los bordes del rango: ahí la ventana
+ * se desplaza para no enseñar días sin lecturas. Sin rango conocido, la semana tal cual.
+ */
+export function tiraDeDias(fecha: string, rango: RangoFechas | null): string[] {
+  if (!rango) return semanaDe(fecha);
+  const lunes = semanaDe(acotarFecha(fecha, rango))[0]!;
+  const ultimo = sumarDias(rango.hasta, -6);
+  const antes = lunes > ultimo ? ultimo : lunes;
+  const inicio = antes < rango.desde ? rango.desde : antes;
+  return Array.from({ length: 7 }, (_, i) => sumarDias(inicio, i));
+}
+
 /** Fecha que se abre: la pedida si existe en el calendario y hoy en otro caso. */
 export function fechaPedida(valor: string | null | undefined, hoy: string): string {
   return fechaLecturaValida(valor) ? valor : hoy;
@@ -80,6 +93,11 @@ export function nombreDeMes(mes: string, idioma: Idioma): string {
 
 export function diasCortos(idioma: Idioma): readonly string[] {
   return DIAS_CORTOS[idioma];
+}
+
+/** «lun», «Mon». */
+export function diaCorto(fecha: string, idioma: Idioma): string {
+  return DIAS_CORTOS[idioma][diaSemana(fecha)] ?? "";
 }
 
 /** «lunes, 28 de diciembre de 2026», «Monday, December 28, 2026». */
@@ -243,6 +261,11 @@ export function versiculoQueSuena(texto: Pick<CapituloLectura, "versiculos" | "a
 }
 
 // ---- Capítulos ----------------------------------------------------------------------------
+
+/** Dirección del lector de capítulos en la web pública. */
+export function rutaLeerCapitulo(idioma: string, libro: string, capitulo: number): string {
+  return `/${idioma}/biblia/leer?libro=${encodeURIComponent(libro)}&capitulo=${capitulo}`;
+}
 
 export type CapituloVecino = { libro: string; capitulo: number; nombre: string };
 

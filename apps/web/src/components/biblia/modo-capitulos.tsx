@@ -1,6 +1,6 @@
 "use client";
 
-import { nombreDeCapitulo, textosLectura, type LibroIndice } from "@audite/domain";
+import { nombreDeCapitulo, rutaLeerCapitulo, textosLectura, type LibroIndice } from "@audite/domain";
 import Link from "next/link";
 import { createContext, useContext, useState, type ReactNode } from "react";
 
@@ -37,7 +37,7 @@ export function CapitulosDelLibro({ libro, lang, children }: { libro: Pick<Libro
         <ul aria-label={`${tx.leer} ${libro.titulo[ui]}`} className="biblia-capitulos">
           {libro.numeros.map((n) => (
             <li key={n}>
-              <Link href={`/leer?libro=${libro.id}&capitulo=${n}&lang=${ui}`} prefetch={false} aria-label={`${tx.leer} ${nombreDeCapitulo(libro, n, ui)}`}>{n}</Link>
+              <Link href={rutaLeerCapitulo(lang, libro.id, n)} prefetch={false} aria-label={`${tx.leer} ${nombreDeCapitulo(libro, n, ui)}`}>{n}</Link>
             </li>
           ))}
         </ul>

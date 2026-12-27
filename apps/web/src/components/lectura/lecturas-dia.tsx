@@ -4,7 +4,7 @@ import {
   acotarFecha,
   bloqueoDeMisa,
   dentroDeRango,
-  diasCortos,
+  diaCorto,
   elegirOpcion,
   estadoDeDia,
   fechaLarga,
@@ -18,10 +18,10 @@ import {
   nombreDeRango,
   rotulosDelIndice,
   rutaLecturas,
-  semanaDe,
   sumarDias,
   textosLectura,
   textosPanel,
+  tiraDeDias,
   type Eleccion,
   type LecturaServida,
   type LecturasDelDia,
@@ -55,8 +55,7 @@ export function LecturasDia({ lang, hoy, rango }: { lang: IdiomaLectura; hoy: st
   const { tamano, modo, cambiarTamano, alternarModo } = usePreferenciasTexto();
   const { valor: estado, reintentar } = useCarga(rutaLecturas(fecha, lang), estadoDeDia);
   const [calendario, setCalendario] = useState(false);
-  const semana = semanaDe(fecha);
-  const cortos = diasCortos(lang);
+  const tira = tiraDeDias(fecha, rango);
 
   /** La fecha vive en la dirección: se puede recargar, compartir y volver atrás. */
   const irADia = (dia: string) => {
@@ -69,54 +68,50 @@ export function LecturasDia({ lang, hoy, rango }: { lang: IdiomaLectura; hoy: st
 
   return (
     <main id="contenido" className="lectura" data-modo={modo} style={estiloLectura(modo)}>
-      <div className="mx-auto w-full max-w-3xl px-5 pt-8 pb-28 md:px-8 md:pt-12">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="lectura-rotulo">{tx.lecturasDelDia}</p>
+      <div className="mx-auto w-full max-w-3xl px-4 pt-2 pb-28 md:px-8 md:pt-5">
+        <div className="lectura-barra">
+          <div className="flex items-center">
+            <button type="button" className="lectura-boton lectura-redondo" aria-label={tx.semanaAnterior} disabled={!dentroDeRango(sumarDias(tira[0]!, -1), rango)} onClick={() => irASemana(-7)}>
+              <ChevronLeft aria-hidden="true" className="size-5" strokeWidth={1.5} />
+            </button>
+            <button type="button" className="lectura-boton lectura-redondo" aria-label={tx.semanaSiguiente} disabled={!dentroDeRango(sumarDias(tira[6]!, 1), rango)} onClick={() => irASemana(7)}>
+              <ChevronRight aria-hidden="true" className="size-5" strokeWidth={1.5} />
+            </button>
+            <button type="button" className="lectura-boton px-0 sm:px-3" aria-label={calendario ? tx.cerrarCalendario : tx.calendario} aria-expanded={calendario} onClick={() => setCalendario((abierto) => !abierto)}>
+              <CalendarDays aria-hidden="true" className="size-5" strokeWidth={1.5} />
+              <span className="hidden sm:inline">{calendario ? tx.cerrarCalendario : tx.calendario}</span>
+            </button>
+            {fecha !== hoy && dentroDeRango(hoy, rango) ? <button type="button" className="lectura-boton px-1 sm:px-3" aria-label={tx.volverHoy} onClick={() => irADia(hoy)}>{tx.hoy}</button> : null}
+          </div>
           <ControlesTexto lang={lang} tamano={tamano} modo={modo} onTamano={cambiarTamano} onModo={alternarModo} />
         </div>
 
-        <nav aria-label={tx.dias} className="mt-5 flex items-center gap-1">
-          <button type="button" className="lectura-boton lectura-redondo hidden border-transparent sm:inline-flex" aria-label={tx.semanaAnterior} disabled={!dentroDeRango(sumarDias(semana[0]!, -1), rango)} onClick={() => irASemana(-7)}>
-            <ChevronLeft aria-hidden="true" className="size-5" strokeWidth={1.5} />
-          </button>
-          <ol className="grid min-w-0 flex-1 grid-cols-7 gap-1">
-            {semana.map((dia, i) => (
+        <nav aria-label={tx.dias} className="mt-1">
+          <ol className="grid grid-cols-7 gap-1">
+            {tira.map((dia) => (
               <li key={dia}>
                 <button
                   type="button"
-                  className="lectura-boton h-16 w-full min-w-0 flex-col gap-1 border-transparent px-0"
+                  className="lectura-boton h-13 w-full min-w-0 flex-col gap-0.5 border-transparent px-0"
                   disabled={!dentroDeRango(dia, rango)}
                   aria-label={dia === hoy ? `${fechaLarga(dia, lang)}. ${tx.hoy}` : fechaLarga(dia, lang)}
                   aria-current={dia === fecha ? "true" : undefined}
                   onClick={() => irADia(dia)}
                   style={{ borderRadius: "1rem", ...(dia === hoy && dia !== fecha ? { borderColor: "var(--l-numero)" } : {}) }}
                 >
-                  <span className="text-xs">{cortos[i]}</span>
-                  <span className="text-lg tabular-nums">{Number(dia.slice(8))}</span>
+                  <span className="text-xs">{diaCorto(dia, lang)}</span>
+                  <span className="text-lg leading-tight tabular-nums">{Number(dia.slice(8))}</span>
                 </button>
               </li>
             ))}
           </ol>
-          <button type="button" className="lectura-boton lectura-redondo hidden border-transparent sm:inline-flex" aria-label={tx.semanaSiguiente} disabled={!dentroDeRango(sumarDias(semana[6]!, 1), rango)} onClick={() => irASemana(7)}>
-            <ChevronRight aria-hidden="true" className="size-5" strokeWidth={1.5} />
-          </button>
         </nav>
-        <div className="mt-3 flex flex-wrap items-center gap-1 sm:gap-2">
-          <button type="button" className="lectura-boton lectura-redondo sm:hidden" aria-label={tx.semanaAnterior} disabled={!dentroDeRango(sumarDias(semana[0]!, -1), rango)} onClick={() => irASemana(-7)}>
-            <ChevronLeft aria-hidden="true" className="size-5" strokeWidth={1.5} />
-          </button>
-          <button type="button" className="lectura-boton lectura-redondo sm:hidden" aria-label={tx.semanaSiguiente} disabled={!dentroDeRango(sumarDias(semana[6]!, 1), rango)} onClick={() => irASemana(7)}>
-            <ChevronRight aria-hidden="true" className="size-5" strokeWidth={1.5} />
-          </button>
-          <button type="button" className="lectura-boton" aria-expanded={calendario} onClick={() => setCalendario((abierto) => !abierto)}>
-            <CalendarDays aria-hidden="true" className="size-4" strokeWidth={1.5} />
-            {calendario ? tx.cerrarCalendario : tx.calendario}
-          </button>
-          {fecha !== hoy && dentroDeRango(hoy, rango) ? <button type="button" className="lectura-boton" aria-label={tx.volverHoy} onClick={() => irADia(hoy)}>{tx.hoy}</button> : null}
-        </div>
         {calendario ? <Calendario key={`mes-${fecha}`} fecha={fecha} hoy={hoy} rango={rango} lang={lang} onElegir={irADia} /> : null}
 
-        <p className="lectura-fecha lectura-suave mt-8" data-fecha={fecha}>{fechaLarga(fecha, lang)}</p>
+        <div className="mt-3 flex flex-wrap items-baseline gap-x-4 md:mt-4">
+          <p className="lectura-rotulo sr-only sm:not-sr-only">{tx.lecturasDelDia}</p>
+          <p className="lectura-fecha lectura-suave text-[0.9375rem]" data-fecha={fecha}>{fechaLarga(fecha, lang)}</p>
+        </div>
         {estado === null ? <p role="status" className="lectura-suave min-h-[60vh] pt-6 text-lg">{tx.cargando}</p> : null}
         {estado?.tipo === "error" || estado?.tipo === "apagado" ? <Aviso accion={tx.reintentar} onAccion={reintentar}>{tx.error}</Aviso> : null}
         {estado?.tipo === "fuera-de-rango" ? (
@@ -148,31 +143,30 @@ function Dia({ dia, lang, tamano, onReintentar }: { dia: LecturasDelDia; lang: I
   return (
     <>
       <header>
-        <h1 className="font-display mt-1 text-4xl leading-[1.08] text-balance md:text-5xl">{dia.celebracion.nombre}</h1>
-        <p className="lectura-suave mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <h1 className="font-display text-2xl leading-[1.15] text-balance md:text-4xl">{dia.celebracion.nombre}</h1>
+        <p className="lectura-suave mt-1 flex flex-wrap items-center gap-x-3 text-[0.9375rem]">
           {rango ? <span>{rango}</span> : null}
           <span className="inline-flex items-center gap-2"><PuntoColor color={color} />{nombreDeColor(color, lang)}</span>
         </p>
-        {dia.otrasCelebraciones.length > 0 ? <p className="lectura-suave mt-2">{tx.tambien}: {dia.otrasCelebraciones.map((otra) => otra.nombre).join(". ")}</p> : null}
-        {dia.notas.map((nota) => <p key={nota} className="lectura-suave mt-2">{nota}</p>)}
+        {dia.otrasCelebraciones.length > 0 ? <p className="lectura-suave mt-1 text-[0.9375rem]">{tx.tambien}: {dia.otrasCelebraciones.map((otra) => otra.nombre).join(". ")}</p> : null}
+        {dia.notas.map((nota) => <p key={nota} className="lectura-suave mt-1 text-[0.9375rem]">{nota}</p>)}
       </header>
 
       {dia.misas.length > 1 ? (
-        <div role="group" aria-label={tx.misas} className="mt-6 flex flex-wrap gap-2">
+        <div role="group" aria-label={tx.misas} className="mt-1 flex flex-wrap gap-x-4">
           {dia.misas.map((item) => (
-            <button key={item.id} type="button" className="lectura-boton py-2 text-left whitespace-normal" aria-pressed={item.id === misa?.id} onClick={() => { setMisaId(item.id); setEleccion({}); }}>
+            <button key={item.id} type="button" className="lectura-opcion" aria-pressed={item.id === misa?.id} onClick={() => { setMisaId(item.id); setEleccion({}); }}>
               {item.nombre}
             </button>
           ))}
         </div>
       ) : null}
 
-      {bloqueo ? <div className="mt-6"><AvisoCuenta motivo={bloqueo} lang={lang} onReintentar={onReintentar} /></div> : null}
-      {sinIdioma ? <p className="mt-6"><Link className="lectura-boton" href={`/es/lecturas?fecha=${dia.fecha}`}>{tx.leerEnEspanol}</Link></p> : null}
-      {hayTexto && dia.credito ? <p data-testid="aviso-fuente" className="lectura-suave mt-6 max-w-[62ch] text-sm">{textosPanel(lang).avisoTorresAmat}</p> : null}
+      {bloqueo ? <div className="mt-4"><AvisoCuenta motivo={bloqueo} lang={lang} onReintentar={onReintentar} /></div> : null}
+      {sinIdioma ? <p className="mt-4"><Link className="lectura-boton" href={`/es/lecturas?fecha=${dia.fecha}`}>{tx.leerEnEspanol}</Link></p> : null}
 
-      {vacia ? <p className="mt-8 max-w-[62ch] text-lg" data-estado="no-disponible">{vacia}</p> : null}
-      {lecturas.length > 0 ? <nav aria-label={tx.indice} className="lectura-indice -mx-5 mt-6 px-5 py-3 md:-mx-8 md:px-8">
+      {vacia ? <p className="mt-6 max-w-[62ch] text-lg" data-estado="no-disponible">{vacia}</p> : null}
+      {lecturas.length > 0 ? <nav aria-label={tx.indice} className="lectura-indice -mx-4 mt-2 px-4 md:-mx-8 md:mt-3 md:px-8">
         <div className="lectura-fila">
           {rotulos.map((rotulo, i) => (
             <button key={`${rotulo}-${i}`} type="button" className="lectura-boton" aria-current={i === visible ? "true" : undefined} onClick={() => irALectura(i)}>{rotulo}</button>
@@ -193,6 +187,7 @@ function Dia({ dia, lang, tamano, onReintentar }: { dia: LecturasDelDia; lang: I
           siguiente={rotulos[i + 1]}
         />
       ))}
+      {hayTexto && dia.credito ? <p data-testid="aviso-fuente" className="lectura-suave mt-6 max-w-[62ch] text-sm">{textosPanel(lang).avisoTorresAmat}</p> : null}
     </>
   );
 }
@@ -203,25 +198,25 @@ function Lectura({ lectura, indice, elegida, lang, tamano, onElegir, anterior, s
   const nombre = nombreDeLectura(lectura.tipo, lang);
   const motivo = opcion?.motivo ?? lectura.motivo;
   return (
-    <section id={idSeccion(indice)} aria-labelledby={`${idSeccion(indice)}-titulo`} className="lectura-seccion pt-10" data-lectura={lectura.tipo}>
+    <section id={idSeccion(indice)} aria-labelledby={`${idSeccion(indice)}-titulo`} className="lectura-seccion pt-5 pb-6" data-lectura={lectura.tipo}>
       <h2 id={`${idSeccion(indice)}-titulo`} tabIndex={-1} className="outline-none">
         <span className="lectura-rotulo block">{nombre}</span>
-        {opcion ? <span className="font-display mt-1 block text-2xl leading-tight md:text-3xl">{opcion.referencia}</span> : null}
+        {opcion ? <span className="font-display block text-2xl leading-tight">{opcion.referencia}</span> : null}
       </h2>
       {lectura.opciones.length > 1 ? (
-        <div role="group" aria-label={`${tx.opciones}. ${nombre}`} className="mt-4 flex flex-wrap gap-2">
+        <div role="group" aria-label={`${tx.opciones}. ${nombre}`} className="flex flex-wrap gap-x-4">
           {lectura.opciones.map((item, i) => (
-            <button key={`${item.audioId}-${i}`} type="button" className="lectura-boton py-2 text-left whitespace-normal" aria-pressed={item === opcion} onClick={() => onElegir(i)}>
-              {nombreDeOpcion(item, lang)}: {item.referencia}
+            <button key={`${item.audioId}-${i}`} type="button" className="lectura-opcion" aria-label={`${nombreDeOpcion(item, lang)}: ${item.referencia}`} aria-pressed={item === opcion} onClick={() => onElegir(i)}>
+              {nombreDeOpcion(item, lang)}{item === opcion ? null : `: ${item.referencia}`}
             </button>
           ))}
         </div>
       ) : null}
       {opcion?.versiculos ? (
         <>
-          {opcion.numeracionDistinta ? <p className="lectura-suave mt-3 text-sm">{tx.numeracion}</p> : null}
-          {opcion.otraRecension ? <p className="lectura-suave mt-3 text-sm">{tx.recension}</p> : null}
-          <div className="mt-5"><Versiculos versiculos={opcion.versiculos} audio={opcion.audio} lang={lang} tamano={tamano} /></div>
+          {opcion.numeracionDistinta ? <p className="lectura-suave mt-1 text-sm">{tx.numeracion}</p> : null}
+          {opcion.otraRecension ? <p className="lectura-suave mt-1 text-sm">{tx.recension}</p> : null}
+          <div className="mt-3"><Versiculos versiculos={opcion.versiculos} audio={opcion.audio} lang={lang} tamano={tamano} /></div>
         </>
       ) : (
         <p className="lectura-suave mt-3" data-estado={opcion?.estado ?? lectura.estado}>{opcion?.estado === "bloqueada" ? tx.bloqueada : (motivo?.texto ?? tx.noDisponible)}</p>

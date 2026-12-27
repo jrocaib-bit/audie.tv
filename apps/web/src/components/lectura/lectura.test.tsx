@@ -9,7 +9,10 @@ const estado = vi.hoisted(() => ({ busqueda: "", avisar: new Set<() => void>(), 
 
 vi.mock("next/navigation", async () => {
   const { useSyncExternalStore } = await import("react");
+  const { notFound, redirect } = await vi.importActual<typeof import("next/navigation")>("next/navigation");
   return {
+    notFound,
+    redirect,
     usePathname: () => "/es/lecturas",
     useRouter: () => ({ push: vi.fn() }),
     useSearchParams: () => new URLSearchParams(useSyncExternalStore((f) => (estado.avisar.add(f), () => estado.avisar.delete(f)), () => estado.busqueda, () => estado.busqueda)),
@@ -20,6 +23,7 @@ vi.mock("@/components/library", () => ({ useLibrary: () => ({ player: estado.pla
 import Biblia from "@/app/[lang]/biblia/page";
 import Portada from "@/app/[lang]/page";
 import PaginaLecturas from "@/app/[lang]/lecturas/page";
+import PaginaCapitulo from "@/app/[lang]/biblia/leer/page";
 import PaginaLeer from "@/app/leer/page";
 import { GET as capituloGET } from "@/app/api/biblia/[libro]/[capitulo]/route";
 import { GET as lecturasGET } from "@/app/api/lecturas/route";
@@ -82,6 +86,8 @@ describe("lecturas del día", () => {
     expect(within(evangelio).getByRole("heading").textContent).toBe("EvangelioMc 4,1-20");
     expect(evangelio.querySelectorAll(".lectura-versiculo")).toHaveLength(20);
     expect(within(evangelio).getByRole("link").getAttribute("href")).toBe("/ahora?e=mc-02");
+    // El aviso va una vez, después de la última lectura.
+    expect(container.querySelector("[data-lectura]:last-of-type")!.compareDocumentPosition(screen.getByTestId("aviso-fuente")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByTestId("aviso-fuente").textContent).toBe("Texto: Torres Amat (dominio público). Puede no coincidir palabra por palabra con el audio");
     expect(container.querySelector('.lectura-versiculo[aria-current="true"]')).toBeNull();
     expect(await violaciones(container)).toEqual([]);
@@ -104,9 +110,12 @@ describe("lecturas del día", () => {
   it("la tira, el calendario y Hoy cambian de día sin salir del rango", async () => {
     await abrirDia("2026-12-27");
     const tira = screen.getByRole("navigation", { name: "Días" });
-    expect(within(tira).getByRole("button", { name: /^sábado, 26/ }).hasAttribute("disabled")).toBe(true);
-    for (const flecha of screen.getAllByRole("button", { name: "Semana anterior" })) expect(flecha.hasAttribute("disabled")).toBe(true);
-    fireEvent.click(screen.getAllByRole("button", { name: "Semana siguiente" })[0]!);
+    // Primer día del rango: siete días que se pueden abrir, cada uno con su día de la semana.
+    const dias = within(tira).getAllByRole("button");
+    expect(dias.map((dia) => dia.textContent)).toEqual(["dom27", "lun28", "mar29", "mié30", "jue31", "vie1", "sáb2"]);
+    expect(dias.some((dia) => dia.hasAttribute("disabled"))).toBe(false);
+    expect(screen.getByRole("button", { name: "Semana anterior" }).hasAttribute("disabled")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Semana siguiente" }));
     expect(estado.busqueda).toBe("fecha=2027-01-03");
     fireEvent.click(screen.getByRole("button", { name: "Calendario" }));
     const mes = screen.getByRole("group", { name: "Calendario" });
@@ -128,6 +137,9 @@ describe("lecturas del día", () => {
     expect(misas.getByRole("button", { name: "Misa del día" }).getAttribute("aria-pressed")).toBe("true");
     const evangelio = () => container.querySelector<HTMLElement>('[data-lectura="evangelio"]')!;
     const largo = evangelio().querySelectorAll(".lectura-versiculo").length;
+    // La opción elegida no repite la referencia del título. La otra sí la dice.
+    expect(within(evangelio()).getByRole("button", { name: "Lectura principal: Jn 1,1-18" }).textContent).toBe("Lectura principal");
+    expect(within(evangelio()).getByRole("button", { name: /^Forma breve/ }).textContent).toBe("Forma breve: Jn 1,1-5.9-14");
     fireEvent.click(within(evangelio()).getByRole("button", { name: "Forma breve: Jn 1,1-5.9-14" }));
     expect(evangelio().querySelectorAll(".lectura-versiculo").length).toBeLessThan(largo);
     expect(evangelio().querySelector('[data-corte="salto"]')).toBeTruthy();
@@ -191,26 +203,28 @@ describe("lector de capítulos", () => {
   it("pasa de un libro a otro y vuelve, y recuerda letra y modo", async () => {
     mock("premium");
     ir("libro=gn&capitulo=50");
-    const { container, unmount } = render(<LectorCapitulo />);
+    const { container, unmount } = render(<LectorCapitulo lang="es" />);
     await waitFor(() => expect(screen.getByTestId("versiculos")).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: "Letra más grande" }));
     fireEvent.click(screen.getByRole("button", { name: "Modo día" }));
     expect(screen.getByTestId("versiculos").style.fontSize).toBe("21px");
-    fireEvent.click(screen.getByRole("button", { name: "Capítulo siguiente: Éxodo 1" }));
+    // El paso está arriba, junto al título, y al final.
+    expect(screen.getAllByRole("button", { name: "Capítulo siguiente: Éxodo 1" })).toHaveLength(2);
+    fireEvent.click(screen.getAllByRole("button", { name: "Capítulo siguiente: Éxodo 1" })[0]!);
     expect(estado.busqueda).toBe("libro=ex&capitulo=1");
     expect(document.activeElement?.textContent).toBe("Éxodo 1");
     await waitFor(() => expect(screen.getByTestId("versiculos").querySelectorAll(".lectura-versiculo")).toHaveLength(22));
-    expect(screen.getByRole("button", { name: "Capítulo anterior: Génesis 50" })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Capítulo anterior: Génesis 50" })).toHaveLength(2);
     expect(await violaciones(container)).toEqual([]);
     unmount();
-    render(<LectorCapitulo />);
+    render(<LectorCapitulo lang="es" />);
     expect(screen.getByRole("main").dataset.modo).toBe("dia");
     await waitFor(() => expect(screen.getByTestId("versiculos").style.fontSize).toBe("21px"));
   }, 20000);
 
   it("Génesis 1 no tiene anterior, Apocalipsis 22 no tiene siguiente y los selectores cambian de capítulo", async () => {
     mock("premium");
-    render(<LectorCapitulo />);
+    render(<LectorCapitulo lang="es" />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Génesis 1");
     expect(screen.queryByRole("button", { name: /Capítulo anterior/ })).toBeNull();
     fireEvent.change(screen.getByLabelText("Libro"), { target: { value: "ap" } });
@@ -222,10 +236,24 @@ describe("lector de capítulos", () => {
 
   it("sin sesión pide entrar y sin texto da el motivo", async () => {
     ir("libro=ex&capitulo=3");
-    render(<LectorCapitulo />);
+    render(<LectorCapitulo lang="es" />);
     expect((await screen.findByRole("link", { name: "Entrar" })).getAttribute("href")).toBe("/es/entrar");
     act(() => ir("libro=ex&capitulo=40"));
     expect(await screen.findByText("Todavía no tenemos el texto de este capítulo.")).toBeTruthy();
+  });
+
+  it("en inglés, leer en español conserva el libro y el capítulo", async () => {
+    mock("premium");
+    ir("libro=ex&capitulo=3");
+    render(<LectorCapitulo lang="en" />);
+    expect((await screen.findByRole("link", { name: "Read in Spanish" })).getAttribute("href")).toBe("/es/biblia/leer?libro=ex&capitulo=3");
+  });
+
+  it("la dirección antigua lleva al mismo capítulo dentro de la web", async () => {
+    const destino = (busqueda: Record<string, string>) => PaginaLeer({ searchParams: Promise.resolve(busqueda) }).then(() => null, (error: { digest?: string }) => error.digest);
+    expect(await destino({ libro: "ex", capitulo: "3", lang: "es" })).toContain(";/es/biblia/leer?libro=ex&capitulo=3;");
+    expect(await destino({ libro: "sal", capitulo: "23", lang: "en" })).toContain(";/en/biblia/leer?libro=sal&capitulo=23;");
+    expect(await destino({})).toContain(";/es/biblia/leer;");
   });
 });
 
@@ -264,7 +292,7 @@ describe("accesos y función apagada", () => {
     const panel = within(document.getElementById(libro.getAttribute("aria-controls")!)!);
     expect(panel.getByRole("link", { name: "Éxodo 3" }).getAttribute("href")).toContain("/es/oir/");
     fireEvent.click(panel.getByRole("button", { name: "Leer" }));
-    expect(panel.getByRole("link", { name: "Leer Éxodo 3" }).getAttribute("href")).toBe("/leer?libro=ex&capitulo=3&lang=es");
+    expect(panel.getByRole("link", { name: "Leer Éxodo 3" }).getAttribute("href")).toBe("/es/biblia/leer?libro=ex&capitulo=3");
     expect(panel.getAllByRole("link")).toHaveLength(40);
   });
 
@@ -272,9 +300,10 @@ describe("accesos y función apagada", () => {
     vi.stubEnv("TEXTO_BIBLICO_ACTIVO", "");
     const portada = renderToStaticMarkup(await Portada(es));
     const biblia = renderToStaticMarkup(await Biblia(es));
-    for (const html of [portada, biblia]) expect(html).not.toMatch(/data-evangelio|\/lecturas|\/leer\?|>Leer</);
-    await expect(PaginaLecturas(es)).rejects.toThrow();
-    expect(renderToStaticMarkup(<PaginaLeer />)).toContain("Pronto");
+    for (const html of [portada, biblia]) expect(html).not.toMatch(/data-evangelio|\/lecturas|\/leer|>Leer</);
+    await expect(PaginaLecturas(es)).rejects.toThrow("NEXT_HTTP_ERROR_FALLBACK;404");
+    await expect(PaginaCapitulo(es)).rejects.toThrow("NEXT_HTTP_ERROR_FALLBACK;404");
+    expect(renderToStaticMarkup(await PaginaLeer({ searchParams: Promise.resolve({ libro: "ex", capitulo: "3" }) }))).toContain("Pronto");
   });
 });
 
