@@ -174,8 +174,11 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
   sesionRef.current = sesion;
   const [pendiente, setPendienteEstado] = useState<string | null>(null);
   const [pendienteEn, setPendienteEn] = useState<number | undefined>(undefined);
+  /** Segundo pedido para un episodio que todavía no ha cargado. Al reintentar o entrar en la cuenta se vuelve a ese segundo. */
+  const segundoPedido = useRef<{ id: string; segundo: number } | null>(null);
   const setPendiente = useCallback((id: string | null) => {
     setPendienteEstado(id);
+    setPendienteEn(id && segundoPedido.current?.id === id ? segundoPedido.current.segundo : undefined);
     if (id) void AsyncStorage.setItem(CLAVE_PENDIENTE, id);
     else void AsyncStorage.removeItem(CLAVE_PENDIENTE);
   }, []);
@@ -187,8 +190,6 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
   settingsRef.current = settings;
   const loadToken = useRef(0);
   const ultimoTerminado = useRef<string | null>(null);
-  /** Segundo pedido para un episodio que todavía no ha cargado. Si falla, reintentar vuelve a ese segundo. */
-  const segundoPedido = useRef<{ id: string; segundo: number } | null>(null);
   const currentIdRef = useRef<string | null>(null);
   const loadedIdRef = useRef<string | null>(null);
   currentIdRef.current = currentId;
@@ -393,6 +394,9 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
           return;
         }
       }
+      const sinCargar = opciones.forzar && segundoPedido.current?.id === target.id ? segundoPedido.current.segundo : undefined;
+      const segundo = opciones.segundo ?? sinCargar;
+      segundoPedido.current = segundo === undefined ? null : { id: target.id, segundo };
       currentIdRef.current = target.id;
       setCurrentId(target.id);
       setTieneActualGuardado(true);
@@ -402,7 +406,6 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
         loadToken.current += 1;
         setLoadedId(null);
         setPendiente(target.id);
-        setPendienteEn(opciones.segundo);
         setErrorAudio("entrar");
         setEstadoAudio("error");
         return;
@@ -416,9 +419,6 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
       }
       setEstadoAudio("cargando");
       setErrorAudio(null);
-      const sinCargar = opciones.forzar && segundoPedido.current?.id === target.id ? segundoPedido.current.segundo : undefined;
-      const segundo = opciones.segundo ?? sinCargar;
-      segundoPedido.current = segundo === undefined ? null : { id: target.id, segundo };
       void loadEpisode(target, opciones.reproducir ?? true, segundo);
     },
     [fijarContexto, loadEpisode, playlist, setPendiente],
