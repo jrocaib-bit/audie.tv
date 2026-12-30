@@ -6,6 +6,8 @@
  * Bloques: se ocultan y se muestran. Tarjetas de lo empezado: se quitan de Hoy con la huella del avance
  * de ese momento, y vuelven solas cuando el avance real cambia después (ver hoy-empezados.ts).
  * Tarjetas fijadas: van primero en «En curso», en el orden en que se fijaron. Quitar una tarjeta la desfija.
+ * Bloques diarios (BLOQUES_DIARIOS): al quitarlos de Hoy se guarda el día local y vuelven solos al día siguiente.
+ * Ocultarlos con el ojo de Editar Hoy no guarda día y dura hasta que se muestren otra vez.
  * Versión 3 del contenido. La clave conserva el sufijo v1 y el parseo sigue leyendo las versiones 1 y 2:
  * las tarjetas ocultas de la versión 1 pasan a quitadas sin huella y las dos llegan sin fijados.
  */
@@ -16,8 +18,15 @@ export const CLAVE_PREFERENCIAS_HOY = "audite.hoy.preferencias.v1";
 export const BLOQUES_HOY = ["evangelio", "camino", "en-curso", "continuar", "historias"] as const;
 export type BloqueHoy = (typeof BLOQUES_HOY)[number];
 
+/** Bloques cuyo contenido cambia cada día: quitarlos vale solo para ese día. */
+export const BLOQUES_DIARIOS: readonly BloqueHoy[] = ["evangelio"];
+
 export type Orden = { orden: string[] };
-export type ListaOrdenada = Orden & { ocultos: string[] };
+export type ListaOrdenada = Orden & {
+  ocultos: string[];
+  /** Día local (AAAA-MM-DD) en que se quitó cada bloque diario. Falta cuando no hay ninguno. */
+  porDia?: Record<string, string>;
+};
 
 /** Avance de un libro en el momento de quitarlo de Hoy. */
 export type HuellaLibro = { tipo: "libro"; capituloId: string; bloqueId: string | null; ratio: number | null; actualizado: string };
@@ -61,7 +70,19 @@ function ids(valor: unknown): string[] {
 
 function lista(valor: unknown): ListaOrdenada {
   const dato = valor && typeof valor === "object" && !Array.isArray(valor) ? (valor as Record<string, unknown>) : {};
-  return { orden: ids(dato.orden), ocultos: ids(dato.ocultos) };
+  const ocultos = ids(dato.ocultos);
+  // Solo cuentan las fechas válidas de algo que sigue oculto.
+  const fechas = Object.entries(objeto(dato.porDia) ?? {}).filter((par): par is [string, string] => ocultos.includes(par[0]) && typeof par[1] === "string" && /^\d{4}-\d{2}-\d{2}$/.test(par[1]));
+  return conFechas({ orden: ids(dato.orden), ocultos }, Object.fromEntries(fechas));
+}
+
+/** La lista con esas fechas, sin el campo si no queda ninguna. */
+function conFechas({ orden, ocultos }: ListaOrdenada, porDia: Record<string, string>): ListaOrdenada {
+  return Object.keys(porDia).length > 0 ? { orden, ocultos, porDia } : { orden, ocultos };
+}
+
+function sinFecha(lista: ListaOrdenada, id: string): Record<string, string> {
+  return Object.fromEntries(Object.entries(lista.porDia ?? {}).filter(([clave]) => clave !== id));
 }
 
 function objeto(valor: unknown): Record<string, unknown> | null {
@@ -188,9 +209,40 @@ export function estaOculto(lista: ListaOrdenada, id: string): boolean {
   return lista.ocultos.includes(id);
 }
 
-/** Muestra u oculta un elemento. */
+/** Muestra u oculta un elemento, sin fecha de vuelta. */
 export function alternarVisible(lista: ListaOrdenada, id: string): ListaOrdenada {
-  return estaOculto(lista, id) ? { ...lista, ocultos: lista.ocultos.filter((x) => x !== id) } : { ...lista, ocultos: [...lista.ocultos, id] };
+  const ocultos = estaOculto(lista, id) ? lista.ocultos.filter((x) => x !== id) : [...lista.ocultos, id];
+  return conFechas({ ...lista, ocultos }, sinFecha(lista, id));
+}
+
+/** El día local de una fecha, como AAAA-MM-DD. */
+export function diaLocal(fecha: Date): string {
+  const dos = (n: number) => String(n).padStart(2, "0");
+  return `${fecha.getFullYear()}-${dos(fecha.getMonth() + 1)}-${dos(fecha.getDate())}`;
+}
+
+/** Milisegundos hasta la próxima medianoche local. Usa el calendario, así que vale también con cambio de hora. */
+export function msHastaManana(ahora: Date): number {
+  return new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() + 1).getTime() - ahora.getTime();
+}
+
+/** Quita un bloque de Hoy. Si es diario, solo por hoy: guarda el día para que vuelva al siguiente. */
+export function quitarBloque(lista: ListaOrdenada, id: BloqueHoy, hoy: string): ListaOrdenada {
+  if (estaOculto(lista, id)) return lista;
+  const oculta = alternarVisible(lista, id);
+  return BLOQUES_DIARIOS.includes(id) ? conFechas(oculta, { ...oculta.porDia, [id]: hoy }) : oculta;
+}
+
+/** Si un bloque está quitado solo por hoy. */
+export function vuelveManana(lista: ListaOrdenada, id: string): boolean {
+  return estaOculto(lista, id) && lista.porDia?.[id] !== undefined;
+}
+
+/** Devuelve a Hoy lo que se quitó otro día. Sin nada que devolver, las mismas preferencias. */
+export function alCambiarDia(p: PreferenciasHoy, hoy: string): PreferenciasHoy {
+  const vuelven = Object.entries(p.bloques.porDia ?? {}).filter(([, dia]) => dia !== hoy).map(([id]) => id);
+  if (vuelven.length === 0) return p;
+  return { ...p, bloques: vuelven.reduce(alternarVisible, p.bloques) };
 }
 
 /**
@@ -263,4 +315,14 @@ export function moverFijado(visiblesFijados: readonly string[], p: PreferenciasH
 /** Vuelve a mostrar una tarjeta quitada. */
 export function volverAMostrar(p: PreferenciasHoy, clave: string): PreferenciasHoy {
   return { ...p, quitados: p.quitados.filter((q) => q.clave !== clave) };
+}
+
+/** Si hay algo que restaurar en Hoy: un bloque oculto de los que existen ahora o una tarjeta que sigue quitada. */
+export function hayAlgoQuitado(disponibles: readonly string[], bloques: ListaOrdenada, tarjetasQuitadas: number): boolean {
+  return tarjetasQuitadas > 0 || disponibles.some((id) => estaOculto(bloques, id));
+}
+
+/** Devuelve a Hoy todo lo quitado y lo oculto. Conserva el orden y lo fijado. */
+export function restaurarHoy(p: PreferenciasHoy): PreferenciasHoy {
+  return { ...p, bloques: { orden: p.bloques.orden, ocultos: [] }, quitados: [] };
 }

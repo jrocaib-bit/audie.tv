@@ -25,4 +25,7 @@ describe("menú contextual de Hoy", () => {
       expect(opciones as string[]).not.toContain("terminar");
     }
   });
+  it("un bloque entero se puede quitar o llevar a Editar Hoy", () => {
+    expect(opcionesMenu({ tipo: "bloque" })).toEqual(["editar-hoy", "quitar"]);
+  });
 });

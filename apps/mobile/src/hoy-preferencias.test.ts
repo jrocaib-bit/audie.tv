@@ -3,8 +3,15 @@ import {
   BLOQUES_HOY,
   CLAVE_PREFERENCIAS_HOY,
   PREFERENCIAS_INICIALES,
+  alCambiarDia,
   alternarVisible,
   bloquesDeHoy,
+  diaLocal,
+  hayAlgoQuitado,
+  msHastaManana,
+  quitarBloque,
+  restaurarHoy,
+  vuelveManana,
   mover,
   ordenar,
   parseHuella,
@@ -208,5 +215,88 @@ describe("fijar arriba", () => {
     const p = parsePreferenciasHoy(JSON.stringify(v2));
     expect(p).toEqual({ version: 3, bloques: v2.bloques, tarjetas: v2.tarjetas, quitados: v2.quitados, fijados: [] });
     expect(JSON.parse(serializarPreferenciasHoy(p)).version).toBe(3);
+  });
+});
+
+describe("quitar bloques deslizando y vuelta diaria", () => {
+  const HOY = "2026-12-30";
+  const MANANA = "2026-12-31";
+  const con = (bloques: ListaOrdenada) => ({ ...PREFERENCIAS_INICIALES, bloques });
+  const guardarYLeer = (p: ReturnType<typeof con>) => parsePreferenciasHoy(serializarPreferenciasHoy(p));
+
+  it("el Evangelio quitado sigue fuera el mismo día, también al reabrir la app, y vuelve al siguiente", () => {
+    const p = guardarYLeer(con(quitarBloque(PREFERENCIAS_INICIALES.bloques, "evangelio", HOY)));
+    expect(p.bloques).toEqual({ orden: [], ocultos: ["evangelio"], porDia: { evangelio: HOY } });
+    expect(vuelveManana(p.bloques, "evangelio")).toBe(true);
+    expect(alCambiarDia(p, HOY)).toBe(p);
+    const vuelta = alCambiarDia(p, MANANA);
+    expect(visibles(BLOQUES_HOY, vuelta.bloques)).toEqual([...BLOQUES_HOY]);
+    expect(vuelta.bloques).toEqual({ orden: [], ocultos: [] });
+    expect(alCambiarDia(p, "2027-01-15").bloques.ocultos).toEqual([]);
+  });
+
+  it("los demás bloques quitados no vuelven solos", () => {
+    let bloques = quitarBloque(PREFERENCIAS_INICIALES.bloques, "historias", HOY);
+    bloques = quitarBloque(bloques, "evangelio", HOY);
+    expect(vuelveManana(bloques, "historias")).toBe(false);
+    expect(alCambiarDia(guardarYLeer(con(bloques)), MANANA).bloques).toEqual({ orden: [], ocultos: ["historias"] });
+  });
+
+  it("ocultar el Evangelio con el ojo de Editar Hoy no caduca, ni el que ya venía oculto de antes", () => {
+    const conOjo = con(alternarVisible(PREFERENCIAS_INICIALES.bloques, "evangelio"));
+    expect(alCambiarDia(conOjo, MANANA)).toBe(conOjo);
+    expect(quitarBloque(conOjo.bloques, "evangelio", HOY)).toBe(conOjo.bloques);
+    // Quitado deslizando, mostrado y ocultado después con el ojo: manda lo último.
+    let lista = quitarBloque(PREFERENCIAS_INICIALES.bloques, "evangelio", HOY);
+    lista = alternarVisible(lista, "evangelio");
+    expect(lista).toEqual({ orden: [], ocultos: [] });
+    lista = alternarVisible(lista, "evangelio");
+    expect(alCambiarDia(con(lista), MANANA).bloques.ocultos).toEqual(["evangelio"]);
+  });
+
+  it("volver al siguiente día conserva el orden, lo fijado y lo quitado", () => {
+    let bloques = mover(BLOQUES_HOY, PREFERENCIAS_INICIALES.bloques, "evangelio", 1);
+    const orden = bloques.orden;
+    bloques = quitarBloque(bloques, "evangelio", HOY);
+    const p = { ...fijar(con(bloques), "reto:a"), quitados: [{ clave: "libro:x", huella: null, en: "" }] };
+    const vuelta = alCambiarDia(p, MANANA);
+    expect(vuelta.bloques.orden).toEqual(orden);
+    expect(vuelta.fijados).toEqual(["reto:a"]);
+    expect(vuelta.quitados).toEqual(p.quitados);
+  });
+
+  it("una fecha guardada que no vale se descarta y el bloque sigue oculto", () => {
+    const p = parsePreferenciasHoy({ version: 3, bloques: { ocultos: ["evangelio"], porDia: { evangelio: "ayer", historias: HOY, camino: 3 } } });
+    expect(p.bloques).toEqual({ orden: [], ocultos: ["evangelio"] });
+    expect(parsePreferenciasHoy({ version: 3, bloques: { ocultos: ["evangelio"], porDia: [HOY] } }).bloques.ocultos).toEqual(["evangelio"]);
+  });
+
+  it("el día es el local, y cambia justo a medianoche", () => {
+    expect(diaLocal(new Date(2026, 11, 30, 23, 59, 59))).toBe(HOY);
+    expect(diaLocal(new Date(2026, 11, 31, 0, 0, 0))).toBe(MANANA);
+    expect(diaLocal(new Date(2026, 0, 5))).toBe("2026-01-05");
+    expect(msHastaManana(new Date(2026, 11, 31, 23, 59, 0))).toBe(60_000);
+  });
+});
+
+describe("restaurar tarjetas", () => {
+  it("solo se ofrece si hay algo quitado u oculto que exista ahora", () => {
+    const limpio = PREFERENCIAS_INICIALES.bloques;
+    expect(hayAlgoQuitado(BLOQUES_HOY, limpio, 0)).toBe(false);
+    expect(hayAlgoQuitado(BLOQUES_HOY, limpio, 1)).toBe(true);
+    expect(hayAlgoQuitado(BLOQUES_HOY, quitarBloque(limpio, "historias", "2026-12-30"), 0)).toBe(true);
+    // Con las lecturas apagadas, un Evangelio oculto no cuenta: restaurarlo no enseñaría nada.
+    const { disponibles, lista } = bloquesDeHoy(quitarBloque(limpio, "evangelio", "2026-12-30"), false);
+    expect(hayAlgoQuitado(disponibles, lista, 0)).toBe(false);
+  });
+
+  it("devuelve todo y conserva el orden y lo fijado", () => {
+    let p = fijar(PREFERENCIAS_INICIALES, "reto:a");
+    p = { ...p, bloques: mover(BLOQUES_HOY, p.bloques, "historias", -1), tarjetas: { orden: ["reto:a", "libro:x"] } };
+    const antes = p;
+    p = quitar(p, "libro:x", { tipo: "libro", capituloId: "c1", bloqueId: null, ratio: null, actualizado: "" }, "2026-12-30T10:00:00Z");
+    p = { ...p, bloques: quitarBloque(alternarVisible(p.bloques, "camino"), "evangelio", "2026-12-30") };
+    expect(restaurarHoy(p)).toEqual(antes);
+    expect(parsePreferenciasHoy(serializarPreferenciasHoy(restaurarHoy(p)))).toEqual(antes);
   });
 });

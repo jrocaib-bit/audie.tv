@@ -10,7 +10,7 @@ import { Icono, type NombreIcono } from "./Icono";
 import { ObraMarco } from "./ObraMarco";
 import { PlacaMarca, monogramaDe } from "./PlacaMarca";
 import { ProgressBar } from "./ProgressBar";
-import { Pulsable } from "./Pulsable";
+import { Pulsable, type AccionAccesible } from "./Pulsable";
 import { useMovimientoReducido, type Paleta } from "./tema";
 
 type Textos = ReturnType<typeof th>;
@@ -27,10 +27,10 @@ export function MarcaFijado({ c, size = 13 }: { c: Paleta; size?: number }) {
  * El botón «…» de la derecha es un hermano de la parte pulsable, para no anidar botones.
  * Mantener pulsada la fila abre el mismo menú que el «…».
  */
-function FilaEnCurso({ c, t, label, onPress, imagen, titulo, detalle, fraccion, opciones, fijado }: { c: Paleta; t: Textos; label: string; onPress: () => void; imagen: React.ReactNode; titulo: string; detalle: string; fraccion: number; opciones?: Opciones; fijado: boolean }) {
+function FilaEnCurso({ c, t, label, onPress, imagen, titulo, detalle, fraccion, opciones, fijado, acciones }: { c: Paleta; t: Textos; label: string; onPress: () => void; imagen: React.ReactNode; titulo: string; detalle: string; fraccion: number; opciones?: Opciones; fijado: boolean; acciones?: readonly AccionAccesible[] }) {
   return (
     <View style={{ borderRadius: SUPERFICIE.radioFila, flexDirection: "row", alignItems: "center", backgroundColor: c.card, minHeight: 88 }}>
-      <Pulsable onPress={onPress} onLongPress={opciones?.onPress} label={fijado ? `${t.fijado}. ${label}` : label} style={{ flex: 1, padding: 12, paddingRight: opciones ? 4 : 12, flexDirection: "row", alignItems: "center", gap: 12, minHeight: 88 }}>
+      <Pulsable onPress={onPress} onLongPress={opciones?.onPress} acciones={acciones} label={fijado ? `${t.fijado}. ${label}` : label} style={{ flex: 1, padding: 12, paddingRight: opciones ? 4 : 12, flexDirection: "row", alignItems: "center", gap: 12, minHeight: 88 }}>
         {imagen}
         <View style={{ flex: 1, gap: 6 }}>
           <View>
@@ -66,13 +66,14 @@ export function detalleReto(t: Textos, reto: RetoEnCurso): string {
   return llenar(t.retoAvance, { n: reto.dia, h: reto.hechos, t: reto.total });
 }
 
-export function TarjetaLibro({ c, t, libro, fijado = false, onPress, onOpciones }: { c: Paleta; t: Textos; libro: LibroEnCurso; fijado?: boolean; onPress: () => void; onOpciones?: () => void }) {
+export function TarjetaLibro({ c, t, libro, fijado = false, onPress, onOpciones, acciones }: { c: Paleta; t: Textos; libro: LibroEnCurso; fijado?: boolean; onPress: () => void; onOpciones?: () => void; acciones?: readonly AccionAccesible[] }) {
   const detalle = detalleLibro(t, libro);
   return (
     <FilaEnCurso
       c={c}
       t={t}
       fijado={fijado}
+      acciones={acciones}
       label={`${t.continuarLectura}. ${libro.titulo}. ${detalle}`}
       onPress={onPress}
       imagen={libro.volumen ? <PortadaLibro volumen={libro.volumen} titulo={libro.titulo} ancho={42} /> : <IconoCirculo nombre="libro" c={c} size={56} />}
@@ -84,7 +85,7 @@ export function TarjetaLibro({ c, t, libro, fijado = false, onPress, onOpciones 
   );
 }
 
-export function TarjetaReto({ c, t, reto, fijado = false, onPress, onOpciones }: { c: Paleta; t: Textos; reto: RetoEnCurso; fijado?: boolean; onPress: () => void; onOpciones?: () => void }) {
+export function TarjetaReto({ c, t, reto, fijado = false, onPress, onOpciones, acciones }: { c: Paleta; t: Textos; reto: RetoEnCurso; fijado?: boolean; onPress: () => void; onOpciones?: () => void; acciones?: readonly AccionAccesible[] }) {
   const detalle = detalleReto(t, reto);
   const estilo = { width: 56, height: 56, borderRadius: 14 };
   return (
@@ -92,6 +93,7 @@ export function TarjetaReto({ c, t, reto, fijado = false, onPress, onOpciones }:
       c={c}
       t={t}
       fijado={fijado}
+      acciones={acciones}
       label={`${t.seguirReto}. ${reto.titulo}. ${detalle}`}
       onPress={onPress}
       imagen={reto.sinObra || !reto.src ? <PlacaMarca monograma={monogramaDe(reto.titulo)} size={56} style={estilo} /> : <ObraMarco src={reto.src} style={estilo} />}
@@ -121,6 +123,7 @@ export function FilaEditable({
   nombre,
   nota,
   oculto = false,
+  rotuloOculto = t.oculto,
   fijado = false,
   subir,
   bajar,
@@ -135,6 +138,8 @@ export function FilaEditable({
   nombre: string;
   nota?: string;
   oculto?: boolean;
+  /** Lo que se lee cuando está oculto. Por defecto, «Oculto». */
+  rotuloOculto?: string;
   fijado?: boolean;
   subir: boolean;
   bajar: boolean;
@@ -152,7 +157,7 @@ export function FilaEditable({
           <Text numberOfLines={1} style={{ flexShrink: 1, color: c.ink, fontFamily: sangria ? fonts.sans : fonts.serif, fontSize: sangria ? 15 : 18 }}>{nombre}</Text>
         </View>
         {oculto ? (
-          <Text style={{ color: c.muted, fontFamily: fonts.medium, fontSize: 12, fontWeight: "700", textTransform: "uppercase", letterSpacing: 1 }}>{t.oculto}</Text>
+          <Text style={{ color: c.muted, fontFamily: fonts.medium, fontSize: 12, fontWeight: "700", textTransform: "uppercase", letterSpacing: 1 }}>{rotuloOculto}</Text>
         ) : nota ? (
           <Text numberOfLines={2} style={{ color: c.muted, fontFamily: fonts.sans, fontSize: 13 }}>{nota}</Text>
         ) : null}
@@ -264,7 +269,7 @@ export function HojaMenu({ c, t, menu, onElegir, onCerrar }: { c: Paleta; t: Tex
 export function AvisoDeshacer({ c, t, texto, abajo, onDeshacer }: { c: Paleta; t: Textos; texto: string; abajo: number; onDeshacer?: () => void }) {
   return (
     <View accessibilityLiveRegion="polite" style={{ position: "absolute", left: 16, right: 16, bottom: abajo, flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52, paddingLeft: 16, paddingRight: 6, borderRadius: 26, backgroundColor: "#2A2520", borderWidth: 1, borderColor: c.line }}>
-      <Text numberOfLines={2} style={{ flex: 1, color: c.ink, fontFamily: fonts.sans, fontSize: 15 }}>{texto}</Text>
+      <Text numberOfLines={3} style={{ flex: 1, paddingVertical: 8, color: c.ink, fontFamily: fonts.sans, fontSize: 15 }}>{texto}</Text>
       {onDeshacer ? (
         <Pulsable onPress={onDeshacer} label={t.deshacer} escala={0.94} style={{ minHeight: 44, paddingHorizontal: 14, borderRadius: 22, alignItems: "center", justifyContent: "center" }}>
           <Text style={{ color: c.accent, fontFamily: fonts.medium, fontSize: 15, fontWeight: "700" }}>{t.deshacer}</Text>

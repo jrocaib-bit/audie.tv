@@ -1,10 +1,10 @@
 import { textosLectura } from "@audite/domain";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { AccessibilityInfo, Platform, ScrollView, Text, View } from "react-native";
 import { estadoEnCurso, huellaDe, repartirEnCurso, type TarjetaEnCurso } from "../hoy-empezados";
 import { opcionesMenu, type OpcionMenu } from "../hoy-menu";
-import { PREFERENCIAS_INICIALES, alternarVisible, bloquesDeHoy, desfijar, estaFijado, estaOculto, fijar, mover, moverFijado, ordenar, puedeMover, quitar, visibles, volverAMostrar, type BloqueHoy, type ListaOrdenada, type PreferenciasHoy } from "../hoy-preferencias";
+import { BLOQUES_DIARIOS, PREFERENCIAS_INICIALES, alternarVisible, bloquesDeHoy, desfijar, diaLocal, estaFijado, estaOculto, fijar, hayAlgoQuitado, mover, moverFijado, ordenar, puedeMover, quitar, quitarBloque, restaurarHoy, visibles, vuelveManana, volverAMostrar, type BloqueHoy, type ListaOrdenada, type PreferenciasHoy } from "../hoy-preferencias";
 import { TarjetaEvangelio } from "../lecturas/TarjetaEvangelio";
 import { useDia, useHoyMadrid, useLecturasActivas } from "../lecturas/useLecturas";
 import { fonts } from "../theme";
@@ -13,6 +13,7 @@ import { th, llenar } from "../textos-hoy";
 import { useHuecoInferior } from "../ui/barra-flotante";
 import { Boton, BotonRedondo, SUPERFICIE } from "../ui/Basicos";
 import { AvisoDeshacer, FilaEditable, FilaQuitada, HojaMenu, TarjetaLibro, TarjetaReto, detalleLibro, detalleReto, type MenuHoy } from "../ui/HoyEnCurso";
+import { Deslizable } from "../ui/Deslizable";
 import { Entrada } from "../ui/Entrada";
 import { HeroCard } from "../ui/HeroCard";
 import { Icono } from "../ui/Icono";
@@ -20,7 +21,7 @@ import { ObraMarco } from "../ui/ObraMarco";
 import { PlacaMarca, monogramaDe } from "../ui/PlacaMarca";
 import { PortadaLibro } from "../libros/portada";
 import { ProgressBar } from "../ui/ProgressBar";
-import { Pulsable } from "../ui/Pulsable";
+import { Pulsable, accionesAccesibles, type AccionAccesible } from "../ui/Pulsable";
 import { ScreenHeader } from "../ui/ScreenHeader";
 import { hapticoMenu, useTema } from "../ui/tema";
 import { useEnCurso } from "../ui/useEnCurso";
@@ -46,8 +47,10 @@ export default function Hoy() {
   /** Cambia los bloques partiendo de lo que se ve, con el Evangelio ya en su sitio. */
   const cambiarBloques = (siguiente: (lista: ListaOrdenada) => ListaOrdenada) => cambiar((p) => ({ ...p, bloques: siguiente(bloquesDeHoy(p.bloques, lecturasActivas).lista) }));
   const [editando, setEditando] = useState(false);
-  /** Menú contextual abierto: el de una tarjeta de «En curso» o el del episodio de hoy. */
-  const [menu, setMenu] = useState<{ tipo: "tarjeta"; tarjeta: TarjetaEnCurso } | { tipo: "episodio" } | null>(null);
+  /** Menú contextual abierto: el de una tarjeta de «En curso», el del episodio de hoy o el de otro bloque. */
+  const [menu, setMenu] = useState<{ tipo: "tarjeta"; tarjeta: TarjetaEnCurso } | { tipo: "episodio" } | { tipo: "bloque"; bloque: BloqueHoy } | null>(null);
+  /** Con una tarjeta en pleno arrastre, la lista no se desplaza. */
+  const [arrastrando, setArrastrando] = useState(false);
   /** Aviso breve tras quitar o fijar, con las preferencias de antes para deshacer. */
   const [aviso, setAviso] = useState<{ texto: string; previas?: PreferenciasHoy; n: number } | null>(null);
   useEffect(() => {
@@ -60,10 +63,32 @@ export default function Hoy() {
   const clavesFijadas = clavesVisibles.filter((k) => estaFijado(preferencias, k));
   const clavesSueltas = clavesVisibles.filter((k) => !estaFijado(preferencias, k));
   const estadoSeccion = estadoEnCurso(enCurso.tarjetas.length, tarjetasVisibles.length);
-  const avisar = (texto: string, previas?: PreferenciasHoy) => setAviso((a) => ({ texto, previas, n: (a?.n ?? 0) + 1 }));
+  const avisar = (texto: string, previas?: PreferenciasHoy) => {
+    setAviso((a) => ({ texto, previas, n: (a?.n ?? 0) + 1 }));
+    // Android ya lo lee por la región viva del aviso.
+    if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(texto);
+  };
   /** Quita la tarjeta de Hoy con la huella de su avance actual. Si estaba fijada, la desfija. El progreso no se toca. */
   const quitarDeHoy = (x: TarjetaEnCurso) => cambiar((p) => quitar(p, x.clave, huellaDe(x), new Date().toISOString()));
+  const quitarTarjeta = (x: TarjetaEnCurso) => {
+    quitarDeHoy(x);
+    avisar(llenar(estaFijado(preferencias, x.clave) ? t.saleSinFijar : t.saleDeHoy, { nombre: x.titulo }), preferencias);
+  };
+  /** Quita un bloque entero. El Evangelio, solo por hoy. */
+  const quitarBloqueDeHoy = (b: BloqueHoy) => {
+    cambiarBloques((lista) => quitarBloque(lista, b, diaLocal(new Date())));
+    avisar(llenar(BLOQUES_DIARIOS.includes(b) ? t.saleHastaManana : t.saleDeHoy, { nombre: nombreBloque[b] }), preferencias);
+  };
+  const restaurar = () => {
+    cambiar(restaurarHoy);
+    avisar(t.restauradas, preferencias);
+  };
+  /** «Quitar» para el lector de pantalla, donde no se puede deslizar. */
+  const accionQuitar = (onAccion: () => void): AccionAccesible[] => [{ nombre: "quitar", etiqueta: t.quitar, onAccion }];
+  const accionBloque = (b: BloqueHoy) => accionQuitar(() => quitarBloqueDeHoy(b));
+  const deslizable = { c, etiqueta: t.quitar, onArrastre: setArrastrando };
   const notaTarjeta = (x: TarjetaEnCurso) => (x.tipo === "libro" ? `${t.libroComentado} · ${detalleLibro(t, x)}` : detalleReto(t, x));
+  const abrirMenuBloque = (bloque: BloqueHoy) => abrirMenu({ tipo: "bloque", bloque }, true);
   const abrirMenu = (siguiente: NonNullable<typeof menu>, larga: boolean) => {
     if (larga) hapticoMenu();
     setMenu(siguiente);
@@ -75,9 +100,10 @@ export default function Hoy() {
     reproducirId(hero.id, { contexto: { tipo: "camino", id: caminoId } });
   };
 
-  const encabezado = (texto: string, accion?: { etiqueta: string; onPress: () => void }) => (
+  /** Título de un bloque. Mantenerlo pulsado abre el menú del bloque. */
+  const encabezado = (bloque: BloqueHoy, texto: string, accion?: { etiqueta: string; onPress: () => void }) => (
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 44 }}>
-      <Text accessibilityRole="header" style={{ color: c.ink, fontFamily: fonts.serif, fontSize: 22, flexShrink: 1 }}>{texto}</Text>
+      <Text accessibilityRole="header" suppressHighlighting onLongPress={() => abrirMenuBloque(bloque)} {...accionesAccesibles(accionBloque(bloque))} style={{ color: c.ink, fontFamily: fonts.serif, fontSize: 22, flexShrink: 1 }}>{texto}</Text>
       {accion ? (
         <Pulsable onPress={accion.onPress} label={accion.etiqueta} hitSlop={8} escala={0.94} style={{ minHeight: 44, justifyContent: "center", paddingLeft: 12 }}>
           <Text style={{ color: c.accent, fontFamily: fonts.medium, fontSize: 15, fontWeight: "600" }}>{accion.etiqueta}</Text>
@@ -86,12 +112,12 @@ export default function Hoy() {
     </View>
   );
 
-  const bloques: Record<BloqueHoy, React.ReactNode> = {
-    evangelio: evangelio?.estado.tipo === "listo" ? <TarjetaEvangelio c={c} lang={lang} dia={evangelio.estado.dia} onPress={() => router.push("/lecturas")} /> : null,
+  const bloques: Record<BloqueHoy, React.ComponentProps<typeof Deslizable>["children"]> = {
+    evangelio: evangelio?.estado.tipo === "listo" ? <TarjetaEvangelio c={c} lang={lang} dia={evangelio.estado.dia} onPress={() => router.push("/lecturas")} onMantener={() => abrirMenuBloque("evangelio")} acciones={accionBloque("evangelio")} /> : null,
     camino: (
       <View style={{ gap: 4 }}>
       {m.estado === "completado" || !hero ? (
-        <HeroCard c={c} kicker={`${t.miCamino} · ${m.camino.nombre}`} titulo={t.completoTitulo} aviso={t.completoCuerpo} etiquetaAccion={t.elegirOtro} tipoAccion="camino" onAccion={() => router.push("/escuchar/caminos")} onMantener={() => abrirMenu({ tipo: "episodio" }, true)} />
+        <HeroCard c={c} kicker={`${t.miCamino} · ${m.camino.nombre}`} titulo={t.completoTitulo} aviso={t.completoCuerpo} etiquetaAccion={t.elegirOtro} tipoAccion="camino" onAccion={() => router.push("/escuchar/caminos")} onMantener={() => abrirMenu({ tipo: "episodio" }, true)} acciones={accionBloque("camino")} />
       ) : (
         <HeroCard
           c={c}
@@ -108,6 +134,7 @@ export default function Hoy() {
           tipoAccion={m.estado === "listo" ? "play" : "camino"}
           onAccion={accionHero}
           onMantener={() => abrirMenu({ tipo: "episodio" }, true)}
+          acciones={accionBloque("camino")}
         />
       )}
       <View style={{ flexDirection: "row", alignItems: "center" }}>
@@ -127,17 +154,19 @@ export default function Hoy() {
     "en-curso": (
       <View style={{ gap: 10 }}>
         <View>
-          {encabezado(t.enCurso, { etiqueta: t.verRetos, onPress: () => router.push("/retos") })}
+          {encabezado("en-curso", t.enCurso, { etiqueta: t.verRetos, onPress: () => router.push("/retos") })}
           <Text style={{ color: c.muted, fontFamily: fonts.sans, fontSize: 14, marginTop: -4 }}>{t.enCursoNota}</Text>
         </View>
         {estadoSeccion === "lista"
-          ? tarjetasVisibles.map((x) =>
-              x.tipo === "libro" ? (
-                <TarjetaLibro key={x.clave} c={c} t={t} libro={x} fijado={estaFijado(preferencias, x.clave)} onPress={() => router.push(`/libros/${x.slug}/leer`)} onOpciones={() => abrirMenu({ tipo: "tarjeta", tarjeta: x }, true)} />
+          ? tarjetasVisibles.map((x, i) => (
+              <Deslizable key={x.clave} {...deslizable} separacion={i < tarjetasVisibles.length - 1 ? 10 : 0} onQuitar={() => quitarTarjeta(x)}>
+              {x.tipo === "libro" ? (
+                <TarjetaLibro acciones={accionQuitar(() => quitarTarjeta(x))} c={c} t={t} libro={x} fijado={estaFijado(preferencias, x.clave)} onPress={() => router.push(`/libros/${x.slug}/leer`)} onOpciones={() => abrirMenu({ tipo: "tarjeta", tarjeta: x }, true)} />
               ) : (
-                <TarjetaReto key={x.clave} c={c} t={t} reto={x} fijado={estaFijado(preferencias, x.clave)} onPress={() => router.push(`/reto/${x.id}`)} onOpciones={() => abrirMenu({ tipo: "tarjeta", tarjeta: x }, true)} />
-              ),
-            )
+                <TarjetaReto acciones={accionQuitar(() => quitarTarjeta(x))} c={c} t={t} reto={x} fijado={estaFijado(preferencias, x.clave)} onPress={() => router.push(`/reto/${x.id}`)} onOpciones={() => abrirMenu({ tipo: "tarjeta", tarjeta: x }, true)} />
+              )}
+              </Deslizable>
+            ))
           : enCurso.listo ? (
               <View style={{ borderRadius: SUPERFICIE.radioFila, padding: 18, gap: 12, backgroundColor: c.card }}>
                 {estadoSeccion === "vacio" ? (
@@ -161,9 +190,11 @@ export default function Hoy() {
     ),
     continuar: m.continuar ? (
       <View style={{ gap: 4 }}>
-      {encabezado(t.continuarTitulo)}
+      {encabezado("continuar", t.continuarTitulo)}
       <Pulsable
         onPress={() => reproducirId(m.continuar!.id)}
+        onLongPress={() => abrirMenuBloque("continuar")}
+        acciones={accionBloque("continuar")}
         label={`${t.seguir}. ${m.continuar.titulo}`}
         style={{ borderRadius: SUPERFICIE.radioFila, padding: 12, flexDirection: "row", alignItems: "center", gap: 14, backgroundColor: c.card }}
       >
@@ -181,13 +212,16 @@ export default function Hoy() {
       </Pulsable>
       </View>
     ) : null,
-    historias: m.historias.length > 0 ? (
+    // El carrusel conserva su deslizar: el bloque se quita arrastrando desde el título.
+    historias: m.historias.length > 0 ? (asa) => (
       <View style={{ gap: 4 }}>
-      {encabezado(t.historias, { etiqueta: t.verTodas, onPress: () => router.push("/escuchar") })}
+      <View {...asa}>
+      {encabezado("historias", t.historias, { etiqueta: t.verTodas, onPress: () => router.push("/escuchar") })}
       <Text style={{ color: c.muted, fontFamily: fonts.sans, fontSize: 14, marginTop: -6, marginBottom: 8 }}>{t.historiasNota}</Text>
+      </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingHorizontal: 20 }} style={{ marginHorizontal: -20 }}>
         {m.historias.map((h) => (
-          <Pulsable key={h.id} onPress={() => reproducirId(h.id, { contexto: { tipo: "libro", id: h.id.split("-")[0] ?? "" } })} label={`${h.titulo}. ${h.subtitulo}`} style={{ width: 156, gap: 8 }}>
+          <Pulsable key={h.id} onLongPress={() => abrirMenuBloque("historias")} onPress={() => reproducirId(h.id, { contexto: { tipo: "libro", id: h.id.split("-")[0] ?? "" } })} label={`${h.titulo}. ${h.subtitulo}`} style={{ width: 156, gap: 8 }}>
             <ObraMarco src={h.src} style={{ width: 156, height: 118, borderRadius: SUPERFICIE.radioFila }} />
             <View style={{ gap: 2 }}>
               <Text numberOfLines={2} style={{ color: c.ink, fontFamily: fonts.serif, fontSize: 17, lineHeight: 21 }}>{h.titulo}</Text>
@@ -218,6 +252,7 @@ export default function Hoy() {
               nombre={nombreBloque[b]}
               nota={notaBloque[b]}
               oculto={estaOculto(bloquesHoy, b)}
+              rotuloOculto={vuelveManana(bloquesHoy, b) ? t.ocultoHastaManana : undefined}
               subir={mov.subir}
               bajar={mov.bajar}
               onAlternar={() => cambiarBloques((lista) => alternarVisible(lista, b))}
@@ -307,6 +342,13 @@ export default function Hoy() {
           opciones: opcionesMenu({ tipo: tarjetaMenu.tipo, fijado: estaFijado(preferencias, tarjetaMenu.clave) }),
           nota: t.quitarCuerpo,
         }
+      : menu.tipo === "bloque"
+        ? {
+            titulo: nombreBloque[menu.bloque],
+            detalle: notaBloque[menu.bloque] ?? "",
+            opciones: opcionesMenu({ tipo: "bloque" }),
+            nota: BLOQUES_DIARIOS.includes(menu.bloque) ? t.quitarDiarioCuerpo : t.quitarBloqueCuerpo,
+          }
       : {
           titulo: hero && m.estado !== "completado" ? hero.titulo : t.completoTitulo,
           detalle: hero && m.estado !== "completado" ? `${t.bloqueCamino} · ${llenar(t.dia, { n: hero.dia, total: hero.total })}` : `${t.miCamino}: ${m.camino.nombre}`,
@@ -338,18 +380,14 @@ export default function Hoy() {
       case "editar-hoy":
         return setEditando(true);
       case "quitar":
-        if (x) {
-          quitarDeHoy(x);
-          return avisar(llenar(t.saleDeHoy, { nombre: x.titulo }), previas);
-        }
-        cambiar((p) => (estaOculto(p.bloques, "camino") ? p : { ...p, bloques: alternarVisible(p.bloques, "camino") }));
-        return avisar(llenar(t.saleDeHoy, { nombre: t.bloqueCamino }), previas);
+        if (x) return quitarTarjeta(x);
+        return quitarBloqueDeHoy(menu?.tipo === "bloque" ? menu.bloque : "camino");
     }
   };
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ paddingBottom: 32 + hueco }} showsVerticalScrollIndicator={false}>
+      <ScrollView scrollEnabled={!arrastrando} style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ paddingBottom: 32 + hueco }} showsVerticalScrollIndicator={false}>
         <ScreenHeader c={c} kicker={editando ? t.editarHoy : m.saludo} titulo={hoyTitulo} derecha={botonEditar} />
         <View style={{ paddingHorizontal: 20, gap: 28, paddingTop: 8 }}>
           {editando ? (
@@ -357,7 +395,7 @@ export default function Hoy() {
           ) : pintados.length > 0 ? (
             pintados.map((b, i) => (
               <Entrada key={b} orden={i}>
-                {bloques[b]}
+                <Deslizable {...deslizable} separacion={i < pintados.length - 1 ? 28 : 0} onQuitar={() => quitarBloqueDeHoy(b)}>{bloques[b]}</Deslizable>
               </Entrada>
             ))
           ) : (
@@ -366,6 +404,11 @@ export default function Hoy() {
               <Boton c={c} secundario texto={t.editarHoy} onPress={() => setEditando(true)} style={{ minHeight: 48 }} />
             </View>
           )}
+          {!editando && hayAlgoQuitado(disponibles, bloquesHoy, quitadas.length) ? (
+            <Pulsable onPress={restaurar} label={t.restaurarTarjetas} haptica escala={0.96} style={{ alignSelf: "center", minHeight: 44, paddingHorizontal: 16, justifyContent: "center" }}>
+              <Text style={{ color: c.muted, fontFamily: fonts.medium, fontSize: 14 }}>{t.restaurarTarjetas}</Text>
+            </Pulsable>
+          ) : null}
         </View>
       </ScrollView>
       {aviso ? (

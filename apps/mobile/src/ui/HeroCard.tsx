@@ -4,7 +4,7 @@ import { SUPERFICIE } from "./Basicos";
 import { Icono } from "./Icono";
 import { ObraMarco } from "./ObraMarco";
 import { ProgressBar } from "./ProgressBar";
-import { Pulsable } from "./Pulsable";
+import { Pulsable, type AccionAccesible } from "./Pulsable";
 import type { Paleta } from "./tema";
 
 type Props = {
@@ -27,10 +27,12 @@ type Props = {
   onAccion: () => void;
   /** Pulsación larga en cualquier punto de la tarjeta: abre el menú del episodio. El «…» de fuera es su alternativa accesible. */
   onMantener?: () => void;
+  /** Acciones del lector de pantalla en el botón principal. */
+  acciones?: readonly AccionAccesible[];
 };
 
 /** La respuesta a «qué escucho hoy»: el episodio pendiente del camino y una acción grande. */
-export function HeroCard({ c, src, kicker, titulo, subtitulo, dia, fraccionCamino = 0, ratio = 16 / 9, aviso, jugando, etiquetaAccion, tipoAccion, onAccion, onMantener }: Props) {
+export function HeroCard({ c, src, kicker, titulo, subtitulo, dia, fraccionCamino = 0, ratio = 16 / 9, aviso, jugando, etiquetaAccion, tipoAccion, onAccion, onMantener, acciones }: Props) {
   const proporcion = Math.max(0.75, Math.min(1.85, ratio));
   const play = tipoAccion === "play";
   return (
@@ -52,6 +54,7 @@ export function HeroCard({ c, src, kicker, titulo, subtitulo, dia, fraccionCamin
         <Pulsable
           onPress={onAccion}
           label={etiquetaAccion}
+          acciones={acciones}
           haptica
           escala={0.98}
           style={{ minHeight: 58, borderRadius: 29, backgroundColor: play ? c.accent : "transparent", borderWidth: play ? 0 : 1.5, borderColor: c.accent, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, paddingHorizontal: 20 }}
