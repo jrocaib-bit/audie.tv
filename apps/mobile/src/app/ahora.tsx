@@ -1,8 +1,9 @@
 import { PLAYBACK_RATES, SLEEP_CHOICES, frameAt, idiomaContenido, textosPanel } from "@audite/domain";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Image, PanResponder, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ActivityIndicator, Image, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { bucleDe, medidasHueco } from "../bucles";
 import { vecino } from "../cola";
@@ -20,13 +21,15 @@ import { Icono } from "../ui/Icono";
 import { ObraMarco } from "../ui/ObraMarco";
 import { Pulsable } from "../ui/Pulsable";
 import { Scrubber } from "../ui/Scrubber";
-import { useTema } from "../ui/tema";
+import { useMovimientoReducido, useTema } from "../ui/tema";
+import { useComentario } from "../ui/useComentario";
 import { ProgressBar } from "../ui/ProgressBar";
 import { useCola } from "../ui/useCola";
 import { useContextoCatalogo, useEpisodioCargado } from "../ui/useHoy";
 import { supabaseApp } from "../auth";
 import { PanelTextoApp } from "../panel-texto";
 import { cargarTexto, type CargaTexto } from "../texto";
+import { obraCompleta } from "../sala-espacios";
 import { useDelTiempo, useTiempo } from "../state";
 import { cierraAlSoltar, esDeslizarAbajo } from "../reproductor";
 
@@ -65,6 +68,8 @@ function PantallaAhora({ cargado }: { cargado: Cargado }) {
   const [sleepIdx, setSleepIdx] = useState(-1);
   const [verLectura, setVerLectura] = useState(false);
   const [huecoAlto, setHuecoAlto] = useState(0);
+  // Obra limpia: sin subtítulo, panel de lectura, ficha de la cola ni libros. Los controles y los errores se quedan.
+  const { oculto: limpia, alternar: alternarComentario, mostrar: mostrarComentario } = useComentario("reproductor");
   const textoEpisodio = useTextoEpisodio(episode.id, idiomaContenido(lang));
   const cerrar = useDeslizarParaCerrar(() => router.back());
 
@@ -73,18 +78,24 @@ function PantallaAhora({ cargado }: { cargado: Cargado }) {
   const artworkId = useDelTiempo((s) => frameAt(cues, captions, s, true).artworkId);
   const artwork = artworkId ? artworks.find((item) => item.id === artworkId) ?? null : null;
   const bucle = useMemo(() => bucleDe(episode.id), [episode.id]);
-  const src = artwork ? artwork.publicPath : cargado.info.src;
+  const srcPortada = artwork ? artwork.publicPath : cargado.info.src;
+  // Algunas portadas son un detalle apaisado. Con la obra limpia se enseña la pieza entera, como en La sala.
+  const completa = limpia ? obraCompleta(srcPortada) : null;
+  const src = completa?.src ?? srcPortada;
   const poster = artwork ? `${baseDeContenido()}${artwork.publicPath}` : "";
   const alt = `${artwork?.title[lang] ?? ""}. ${artwork?.artist[lang] ?? ""}`.trim();
   const hayTexto = library.catalog.captions.length > 0;
+  const conSubtitulo = library.settings.captions && !limpia;
   const hayLectura = textoEpisodio.carga.tipo !== "apagado" && textoEpisodio.carga.tipo !== "cargando";
   const rotuloLectura = textosPanel(lang).titulo;
+  const leyendo = hayLectura && verLectura && !limpia;
 
   // El hueco medido manda; hasta que llega, se reserva cabecera, área segura y controles a dos líneas.
   const maxAlto = huecoAlto > 0 ? huecoAlto : altoMaxCarrusel({ height: ventana.height, top: insets.top, bottom: insets.bottom });
   // Un poco más estrecha que la pantalla: el vecino asoma ~12 px a cada lado (pista del swipe).
-  const maxAncho = ventana.width - 2 * (ASOMA + 14);
-  const ratio = cargado.info.ratio;
+  // Con la obra limpia no asoma: la obra ocupa todo el ancho.
+  const maxAncho = ventana.width - 2 * (limpia ? 10 : ASOMA + 14);
+  const ratio = completa?.ratio ?? cargado.info.ratio;
   let anchoObra = Math.min(maxAncho, maxAlto * ratio);
   let altoObra = anchoObra / ratio;
   if (bucle && (bucle.poster || poster)) {
@@ -122,8 +133,10 @@ function PantallaAhora({ cargado }: { cargado: Cargado }) {
           </View>
         );
       }
+      // Tocar la obra oculta o enseña el comentario. Deslizar el carrusel cancela el toque.
       return (
-        <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+        <Pressable accessible={false} onPress={alternarComentario} style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+          <CrecerSuave alto={altoObra} clave={episode.id}>
           {bucle && conBucle ? (
             <View style={{ width: anchoObra, height: altoObra, borderRadius: 16, overflow: "hidden" }}>
               <BucleCuadro bucle={bucle} poster={bucle.poster || poster} alt={bucle.alt || alt} />
@@ -133,12 +146,13 @@ function PantallaAhora({ cargado }: { cargado: Cargado }) {
               <Image source={fuenteDeObra(src)} resizeMode="contain" accessibilityLabel={alt || cargado.info.titulo} style={StyleSheet.absoluteFill} />
             </View>
           )}
-        </View>
+          </CrecerSuave>
+        </Pressable>
       );
     },
     // ids va como clavesIds: el arreglo se rehace en cada render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [clavesIds, base, maxAncho, altoObra, anchoObra, centro, bucle, conBucle, poster, alt, src, cargado.info.titulo],
+    [clavesIds, base, maxAncho, altoObra, anchoObra, centro, bucle, conBucle, poster, alt, src, cargado.info.titulo, alternarComentario, episode.id],
   );
   const error = library.errorAudio;
   const cargando = library.estadoAudio === "cargando";
@@ -177,7 +191,7 @@ function PantallaAhora({ cargado }: { cargado: Cargado }) {
       </View>
 
       <View style={{ flex: 1, paddingBottom: insets.bottom + 12, overflow: "hidden" }}>
-        {hayLectura && verLectura ? (
+        {leyendo ? (
           <View style={{ flex: 1, minHeight: 220, marginHorizontal: 12, borderRadius: 18, overflow: "hidden" }}>
             <PanelEnVivo
               carga={textoEpisodio.carga}
@@ -212,11 +226,18 @@ function PantallaAhora({ cargado }: { cargado: Cargado }) {
         )}
 
         <View style={{ gap: 16 }}>
-        <View style={{ paddingHorizontal: 24, gap: 4 }}>
-          <Text numberOfLines={2} style={{ color: c.ink, fontFamily: fonts.serif, fontSize: 30, lineHeight: 34 }}>{cargado.info.titulo}</Text>
-          <Text numberOfLines={1} style={{ color: c.muted, fontFamily: fonts.sans, fontSize: 15 }}>{[cargado.info.libro, cargado.info.capitulos].filter(Boolean).join(" · ")}</Text>
+        <View style={{ paddingLeft: 24, paddingRight: 14, flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text numberOfLines={limpia ? 1 : 2} style={{ color: c.ink, fontFamily: fonts.serif, fontSize: 30, lineHeight: 34 }}>{cargado.info.titulo}</Text>
+            <Text numberOfLines={1} style={{ color: c.muted, fontFamily: fonts.sans, fontSize: 15 }}>{[cargado.info.libro, cargado.info.capitulos].filter(Boolean).join(" · ")}</Text>
+          </View>
+          <Pulsable onPress={alternarComentario} label={limpia ? t.verComentario : t.ocultarComentario} escala={0.9} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+            <Icono nombre={limpia ? "oculto" : "ojo"} size={24} color={limpia ? c.accent : c.muted} />
+          </Pulsable>
         </View>
 
+        {limpia ? null : (
+        <Animated.View entering={FadeIn} exiting={FadeOut.duration(160)}>
         <Pulsable onPress={() => router.push("/cola")} label={`${t.aContinuacion}. ${cola.largo}`} escala={0.98} style={{ marginHorizontal: 20, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 18, gap: 8, backgroundColor: "rgba(244,236,226,0.07)" }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontFamily: fonts.medium, fontSize: 14 }}>{cola.largo}</Text>
@@ -224,8 +245,10 @@ function PantallaAhora({ cargado }: { cargado: Cargado }) {
           </View>
           <ProgressBar fraccion={cola.info.fraccion} color={c.accent} pista="rgba(244,236,226,0.16)" alto={4} />
         </Pulsable>
+        </Animated.View>
+        )}
 
-        {library.settings.captions && !error ? <SubtituloEnVivo /> : null}
+        {library.settings.captions && !error && !limpia ? <SubtituloEnVivo /> : null}
 
         {error ? (
           <View style={{ paddingHorizontal: 24, gap: 14, alignItems: "stretch" }}>
@@ -260,20 +283,38 @@ function PantallaAhora({ cargado }: { cargado: Cargado }) {
             <View style={{ flexDirection: "row", justifyContent: "center", gap: 10 }}>
               <Chip c={c} icono="velocidad" texto={`${library.settings.rate}×`} onPress={ciclarVelocidad} />
               <Chip c={c} icono="luna" texto={sueno} activo={library.sleepLabel != null} onPress={ciclarSueno} />
-              {hayLectura ? <Chip c={c} icono="libro" texto={rotuloLectura} activo={verLectura} onPress={() => setVerLectura((valor) => !valor)} /> : null}
-              {hayTexto ? <Chip c={c} icono="texto" texto={t.texto} activo={library.settings.captions} onPress={() => library.updateSettings({ captions: !library.settings.captions })} /> : null}
+              {hayLectura ? <Chip c={c} icono="libro" texto={rotuloLectura} activo={leyendo} onPress={() => { mostrarComentario(); setVerLectura(!leyendo); }} /> : null}
+              {hayTexto ? <Chip c={c} icono="texto" texto={t.texto} activo={conSubtitulo} onPress={() => { mostrarComentario(); library.updateSettings({ captions: !conSubtitulo }); }} /> : null}
             </View>
           </>
         )}
         </View>
-        {verLectura ? null : (
+        {verLectura || limpia ? null : (
+        <Animated.View entering={FadeIn} exiting={FadeOut.duration(160)}>
         <ScrollView style={{ flexGrow: 0, maxHeight: 190 }} nestedScrollEnabled showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           <LibrosDelEpisodio episodioId={episode.id} />
         </ScrollView>
+        </Animated.View>
         )}
       </View>
     </View>
   );
+}
+
+/** Cuando la obra del mismo episodio cambia de tamaño, pasa del anterior al nuevo con un muelle. */
+function CrecerSuave({ alto, clave, children }: { alto: number; clave: string; children: ReactNode }) {
+  const reducir = useMovimientoReducido();
+  const escala = useSharedValue(1);
+  const antes = useRef({ alto, clave });
+  useLayoutEffect(() => {
+    const previo = antes.current;
+    antes.current = { alto, clave };
+    if (reducir || previo.clave !== clave || previo.alto === alto || !(previo.alto > 0) || !(alto > 0)) return;
+    escala.set((previo.alto / alto) * escala.get());
+    escala.set(withSpring(1, { damping: 24, stiffness: 190 }));
+  }, [alto, clave, escala, reducir]);
+  const estilo = useAnimatedStyle(() => ({ transform: [{ scale: escala.value }] }));
+  return <Animated.View style={estilo}>{children}</Animated.View>;
 }
 
 /** Fondo desenfocado. Solo se rehace al cambiar la obra. */
@@ -299,9 +340,9 @@ function SubtituloEnVivo() {
   const cuando = useDelTiempo((s) => frameAt(cues, captions, s, true).captionText ?? "");
   if (!cuando) return null;
   return (
-    <View style={{ marginHorizontal: 20, padding: 14, borderRadius: 18, backgroundColor: "rgba(244,236,226,0.07)" }}>
+    <Animated.View entering={FadeIn} exiting={FadeOut.duration(160)} style={{ marginHorizontal: 20, padding: 14, borderRadius: 18, backgroundColor: "rgba(244,236,226,0.07)" }}>
       <Text numberOfLines={3} style={{ color: c.ink, fontFamily: fonts.sans, fontSize: 16, lineHeight: 22 }}>{cuando}</Text>
-    </View>
+    </Animated.View>
   );
 }
 

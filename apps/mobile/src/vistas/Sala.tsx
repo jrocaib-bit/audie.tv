@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, Ellipse, RadialGradient, Stop } from "react-native-svg";
 import { BucleCuadro } from "../bucle-cuadro";
 import { bucleDe, medidasHueco } from "../bucles";
+import { encuadreLimpio } from "../comentario-cuadro";
 import { uriDeObra } from "../entorno";
 import { infoEpisodio } from "../hoy";
 import { fichaMuseoObra, seleccionarObraSala, tamanoObraSala } from "../sala";
@@ -30,10 +31,16 @@ import { EntradaSalaViaje, tiemposViaje } from "../ui/EntradaSalaViaje";
 import { Icono } from "../ui/Icono";
 import { Pulsable } from "../ui/Pulsable";
 import { haptico, useMovimientoReducido, useTema } from "../ui/tema";
+import { useComentario, useLimpieza } from "../ui/useComentario";
 import { useContextoCatalogo } from "../ui/useHoy";
 import { useDelTiempo } from "../state";
 import { useReproducir } from "../ui/useReproducir";
 import { useSesion } from "../ui/useSesion";
+
+/** Botón «Ocultar comentario»: alto y separación del borde inferior de la escena. */
+const BOTON_COMENTARIO = { alto: 44, abajo: 14 } as const;
+/** Lo que ocupa la cabecera flotante bajo el margen del sistema. */
+const ALTO_CABECERA = 66;
 
 export default function LaSala() {
   const { c, lang, library } = useTema();
@@ -127,6 +134,11 @@ export default function LaSala() {
   const { paradas, bloqueado } = useMemo(() => paradasSegunSesion(paradasTodas, sesion, episodioId), [paradasTodas, sesion, episodioId]);
   const copySala = textoSalaInvitacion(lang);
 
+  // Obra sin comentario. Con el candado puesto no se ofrece: la invitación a entrar sigue a la vista.
+  const comentario = useComentario("sala");
+  const limpia = comentario.oculto && !bloqueado;
+  const limpieza = useLimpieza(limpia, reducir);
+
   // Tamaño de la obra entera al empezar/terminar: siempre contenida y nunca recortada.
   const maxAncho = Math.max(180, Math.round(stageW * 0.84));
   const maxAlto = Math.max(170, Math.round(stageH * 0.5));
@@ -158,6 +170,20 @@ export default function LaSala() {
     ),
   );
   const pasoAlto = Math.max(360, stageH);
+  const encuadre = useMemo(
+    () =>
+      encuadreLimpio({
+        stageW,
+        stageH,
+        ancho: medida.width + marco * 2,
+        alto: medida.height + marco * 2,
+        centroY: centroObraY,
+        arriba: insets.top + ALTO_CABECERA,
+        abajo: BOTON_COMENTARIO.alto + BOTON_COMENTARIO.abajo + 14,
+        lado: 12,
+      }),
+    [centroObraY, insets.top, marco, medida.height, medida.width, stageH, stageW],
+  );
 
   const keyframes = useMemo(
     () => camaraDeParadas(paradas, medida.width, medida.height, stageW, stageH),
@@ -235,7 +261,10 @@ export default function LaSala() {
   );
 
   const estiloCamara = useAnimatedStyle(() => {
-    if (rangos.inputRange.length < 2) return {};
+    if (rangos.inputRange.length < 2) {
+      const l = limpieza.value;
+      return { transform: [{ translateX: 0 }, { translateY: encuadre.ty * l }, { scale: 1 - l + encuadre.scale * l }] };
+    }
     const scale = interpolate(scrollY.value, rangos.inputRange, rangos.scales, Extrapolation.CLAMP);
     const txVal = interpolate(scrollY.value, rangos.inputRange, rangos.txs, Extrapolation.CLAMP);
     const tyVal = interpolate(scrollY.value, rangos.inputRange, rangos.tys, Extrapolation.CLAMP);
@@ -245,17 +274,33 @@ export default function LaSala() {
     const sE = composicion.entrada.scale + (1 - composicion.entrada.scale) * e;
     const txE = composicion.entrada.tx * (1 - e);
     const tyE = composicion.entrada.ty * (1 - e);
+    // Sin comentario, la cámara deja el paso en que estaba y enseña la obra entera y centrada.
+    const l = limpieza.value;
     return {
-      transform: [{ translateX: txVal + txE }, { translateY: tyVal + tyE }, { scale: scale * sE }],
+      transform: [
+        { translateX: (txVal + txE) * (1 - l) },
+        { translateY: (tyVal + tyE) * (1 - l) + encuadre.ty * l },
+        { scale: scale * sE * (1 - l) + encuadre.scale * l },
+      ],
     };
-  }, [rangos, composicion, tiempos]);
+  }, [rangos, composicion, tiempos, encuadre]);
 
   // Al acercarse a un detalle la sala se atenúa (sin desaparecer) para que mande la obra.
   const estiloPenumbra = useAnimatedStyle(() => {
-    if (rangos.inputRange.length < 2) return { opacity: 0 };
+    // Con la obra limpia la pared queda en penumbra.
+    const l = limpieza.value;
+    if (rangos.inputRange.length < 2) return { opacity: 0.55 * l };
     const op = interpolate(scrollY.value, rangos.inputRange, rangos.salaOps, Extrapolation.CLAMP);
-    return { opacity: (1 - op) * 0.8 };
+    return { opacity: (1 - op) * 0.8 * (1 - l) + 0.55 * l };
   }, [rangos]);
+
+  /** Todo lo que se escribe o se pinta sobre la obra: se desvanece al ocultar el comentario. */
+  const estiloComentario = useAnimatedStyle(() => ({ opacity: 1 - limpieza.value }));
+  /** Con el comentario oculto, nada de eso se puede tocar ni lo lee el lector de pantalla. */
+  const capaComentario = {
+    accessibilityElementsHidden: limpia,
+    importantForAccessibility: limpia ? ("no-hide-descendants" as const) : ("auto" as const),
+  };
 
   const irAPaso = useCallback(
     (indice: number) => {
@@ -435,12 +480,13 @@ export default function LaSala() {
       </Animated.View>
 
       {/* Viñeta suave para que el texto se lea sobre la sala */}
-      <LinearGradient
-        pointerEvents="none"
-        colors={["rgba(8,7,6,0.38)", "rgba(8,7,6,0)", "rgba(8,7,6,0)", "rgba(8,7,6,0.5)"]}
-        locations={[0, 0.2, 0.62, 1]}
-        style={StyleSheet.absoluteFill}
-      />
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, estiloComentario]}>
+        <LinearGradient
+          colors={["rgba(8,7,6,0.38)", "rgba(8,7,6,0)", "rgba(8,7,6,0)", "rgba(8,7,6,0.5)"]}
+          locations={[0, 0.2, 0.62, 1]}
+          style={StyleSheet.absoluteFill}
+        />
+      </Animated.View>
 
       {/* Scroll narrativo hacia abajo */}
       <Animated.ScrollView
@@ -451,6 +497,8 @@ export default function LaSala() {
         snapToInterval={pasoAlto}
         snapToAlignment="start"
         decelerationRate="fast"
+        // Sin comentario no hay recorrido que ver: se conserva el paso para cuando vuelva.
+        scrollEnabled={!limpia}
         style={{ flex: 1 }}
       >
         {paradas.map((parada, idx) => {
@@ -465,11 +513,15 @@ export default function LaSala() {
                 justifyContent: "flex-end",
                 paddingTop: insets.top + 64,
                 paddingHorizontal: 18,
-                paddingBottom: 18,
+                paddingBottom: bloqueado ? 18 : BOTON_COMENTARIO.abajo + BOTON_COMENTARIO.alto + 10,
               }}
             >
-              <View
-                style={{
+              {/* Tocar la obra oculta o enseña el comentario. Desplazar el recorrido cancela el toque. */}
+              {!bloqueado ? <Pressable accessible={false} onPress={comentario.alternar} style={StyleSheet.absoluteFill} testID="sala-obra" /> : null}
+              <Animated.View
+                {...capaComentario}
+                pointerEvents={limpia ? "none" : "auto"}
+                style={[estiloComentario, {
                   borderRadius: 20,
                   backgroundColor: "rgba(16,14,12,0.88)",
                   borderWidth: 1,
@@ -479,7 +531,7 @@ export default function LaSala() {
                   paddingHorizontal: 18,
                   paddingVertical: 15,
                   gap: 6,
-                }}
+                }]}
               >
                 {esApertura && subtituloEp ? (
                   <Text style={{ color: c.brand, fontFamily: fonts.medium, fontSize: 11, letterSpacing: 1.5, textTransform: "uppercase" }}>
@@ -557,7 +609,7 @@ export default function LaSala() {
                     {t.estasEn} {lugarTexto || ficha.ubicacion}
                   </Text>
                 ) : null}
-              </View>
+              </Animated.View>
             </View>
           );
         })}
@@ -565,16 +617,17 @@ export default function LaSala() {
 
       {/* Puntos tocables sobre los detalles reales cuando se contempla la obra entera */}
       {detalles.length > 0 && !mostrandoEntrada && (pasoActivo === 0 || pasoActivo === paradas.length - 1) ? (
-        <View
-          pointerEvents="box-none"
-          style={{
+        <Animated.View
+          {...capaComentario}
+          pointerEvents={limpia ? "none" : "box-none"}
+          style={[estiloComentario, {
             position: "absolute",
             left: marcoLeft,
             top: marcoTop,
             width: medida.width,
             height: medida.height,
             zIndex: 12,
-          }}
+          }]}
         >
           {detalles.map((p) => {
             const left = Math.round((p.x ?? 0.5) * medida.width - 15);
@@ -607,15 +660,13 @@ export default function LaSala() {
               </Pressable>
             );
           })}
-        </View>
+        </Animated.View>
       ) : null}
 
       {/* Degradado superior sutil para que el texto al deslizar no choque con la cabecera */}
-      <LinearGradient
-        pointerEvents="none"
-        colors={["rgba(12,11,9,0.72)", "rgba(12,11,9,0)"]}
-        style={{ position: "absolute", top: 0, left: 0, right: 0, height: insets.top + 68, zIndex: 14 }}
-      />
+      <Animated.View pointerEvents="none" style={[estiloComentario, { position: "absolute", top: 0, left: 0, right: 0, height: insets.top + 68, zIndex: 14 }]}>
+        <LinearGradient colors={["rgba(12,11,9,0.72)", "rgba(12,11,9,0)"]} style={StyleSheet.absoluteFill} />
+      </Animated.View>
 
       {/* Cabecera flotante con progreso del recorrido y puntos interactivos */}
       <View
@@ -657,6 +708,7 @@ export default function LaSala() {
                     key={`dot-${i}`}
                     onPress={() => {
                       haptico();
+                      if (limpia) comentario.mostrar();
                       irAPaso(i);
                     }}
                     hitSlop={8}
@@ -699,10 +751,26 @@ export default function LaSala() {
         </View>
       </View>
 
+      {/* Siempre en el mismo sitio, bajo el comentario: un texto largo no lo deja fuera de la pantalla. */}
+      {!bloqueado ? (
+        <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: BOTON_COMENTARIO.abajo, alignItems: "center", zIndex: 16 }}>
+          <Pulsable
+            onPress={comentario.alternar}
+            label={limpia ? t.verComentario : t.ocultarComentario}
+            escala={0.95}
+            style={{ height: BOTON_COMENTARIO.alto, paddingHorizontal: 16, borderRadius: 999, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "rgba(16,14,12,0.92)", borderWidth: 1, borderColor: "rgba(46,41,36,0.9)" }}
+          >
+            <Icono nombre={limpia ? "ojo" : "oculto"} size={18} color={c.muted} />
+            <Text maxFontSizeMultiplier={1.4} style={{ color: c.ink, fontFamily: fonts.medium, fontSize: 13 }}>{limpia ? t.verComentario : t.ocultarComentario}</Text>
+          </Pulsable>
+        </View>
+      ) : null}
+
       {!registrado ? (
-        <View
-          pointerEvents="box-none"
-          style={{
+        <Animated.View
+          {...capaComentario}
+          pointerEvents={limpia ? "none" : "box-none"}
+          style={[estiloComentario, {
             position: "absolute",
             top: insets.top + 78,
             left: 16,
@@ -715,7 +783,7 @@ export default function LaSala() {
             paddingHorizontal: 14,
             paddingVertical: 12,
             gap: 8,
-          }}
+          }]}
           testID="sala-invitacion"
         >
           <Text style={{ color: c.ink, fontFamily: fonts.serif, fontSize: 16, lineHeight: 20 }}>{copySala.lede}</Text>
@@ -752,7 +820,7 @@ export default function LaSala() {
               <Text style={{ color: c.accent, fontFamily: fonts.medium, fontSize: 13 }}>{t.entrar}</Text>
             </Pulsable>
           </View>
-        </View>
+        </Animated.View>
       ) : null}
 
       {/* Entrada fotorrealista desde el espacio hasta la sala real */}
