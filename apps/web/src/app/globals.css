@@ -173,6 +173,16 @@ html[data-gazpacho] .cifra {
   padding-bottom: calc(13rem + env(safe-area-inset-bottom));
 }
 
+/* En 320 px con la letra más grande, la miniatura deja su sitio al título. */
+@media (max-width: 359px) {
+  html[data-text="xl"] .mini-portada { display: none; }
+}
+
+/* Sin la barra del reproductor sobran sus 4.5rem. Queda el sitio de la navegación. */
+[data-reproductor-cerrado] .app-clear {
+  padding-bottom: calc(8.5rem + env(safe-area-inset-bottom));
+}
+
 .estante {
   scrollbar-width: none;
   scroll-snap-type: x mandatory;

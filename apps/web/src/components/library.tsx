@@ -58,6 +58,10 @@ type LibraryValue = {
   loadEpisode: (id: string) => void;
   playEpisode: (id: string, fromStart?: boolean, enSegundo?: number) => void;
   toggle: () => void;
+  /** Detiene el audio, guarda la posición y retira la barra hasta que se reproduzca algo. */
+  closePlayer: () => void;
+  /** La persona cerró la barra y todavía no ha cargado otro episodio. */
+  playerClosed: boolean;
   seek: (seconds: number) => void;
   seekBy: (delta: number) => void;
   setRate: (rate: PlaybackRate) => void;
@@ -84,7 +88,7 @@ function readStored(key: string): unknown {
   }
 }
 
-async function urlDeSegmento(ruta: string, redirigir: boolean): Promise<{ url: string; expira: number } | null> {
+async function urlDeSegmento(ruta: string, redirigir: () => boolean): Promise<{ url: string; expira: number } | null> {
   if (!ruta.startsWith("/api/audio/")) return { url: ruta, expira: 0 };
   const sesion = await supabaseWeb()?.auth.getSession();
   const token = sesion?.data.session?.access_token;
@@ -94,7 +98,7 @@ async function urlDeSegmento(ruta: string, redirigir: boolean): Promise<{ url: s
   if (!respuesta.ok) {
     const lang = document.documentElement.lang === "en" ? "en" : "es";
     const destino = destinoSiFalla(respuesta.status, lang);
-    if (redirigir && destino) window.location.assign(destino);
+    if (destino && redirigir()) window.location.assign(destino);
     return null;
   }
   const dato = await respuesta.json() as { url?: string; expira?: number };
@@ -151,6 +155,15 @@ function wrap(element: HTMLAudioElement): AudioPort {
   };
 }
 
+/** Sin fuente, el navegador deja de descargar y retira sus controles multimedia. */
+function soltar(element: HTMLAudioElement | null) {
+  if (!element) return;
+  delete element.dataset.assignedSrc;
+  delete element.dataset.audioRuta;
+  element.removeAttribute("src");
+  element.load();
+}
+
 export function LibraryProvider({ catalog, children }: { catalog: AppCatalog; children: React.ReactNode }) {
   const [settings, setSettings] = useState<Settings>(defaultSettings);
   const [progress, setProgress] = useState<ProgressState>(emptyProgress);
@@ -168,6 +181,9 @@ export function LibraryProvider({ catalog, children }: { catalog: AppCatalog; ch
   const dragging = useRef(false);
   const pending = useRef<{ id: string; fromStart: boolean; autoplay: boolean; enSegundo?: number } | null>(null);
   const lastSaved = useRef("");
+  /** Sube al cerrar: lo que se pidió antes del cierre ya no puede sonar ni cambiar el estado. */
+  const cierres = useRef(0);
+  const [closed, setClosed] = useState(false);
   const ids = useMemo(() => playableIds(catalog), [catalog]);
 
   useEffect(() => {
@@ -213,12 +229,14 @@ export function LibraryProvider({ catalog, children }: { catalog: AppCatalog; ch
       const episode = episodeById(catalog, episodeId);
       const engine = engineRef.current;
       if (!episode || !engine) return false;
+      const cierre = cierres.current;
+      const vigente = () => cierre === cierres.current;
       const resume = enSegundo != null ? Math.max(0, enSegundo) : fromStart ? 0 : resumePosition(progressRef.current.episodes[episodeId], episode.durationSeconds);
       const rate = playerRef.current.rate;
       const firmadas = [];
       for (const segment of episode.segments) {
-        const firmada = await urlDeSegmento(segment.publicPath, true);
-        if (!firmada) return false;
+        const firmada = await urlDeSegmento(segment.publicPath, vigente);
+        if (!firmada || !vigente()) return false;
         firmadas.push({ segment, firmada });
       }
       const [primero, segundo] = audioRefs.current;
@@ -238,22 +256,7 @@ export function LibraryProvider({ catalog, children }: { catalog: AppCatalog; ch
         resume,
         rate,
       );
-      if (episode.segments.length === 1 && segundo) {
-        const idsPlay = playableIds(catalog);
-        const siguienteId = idsPlay[idsPlay.indexOf(episodeId) + 1];
-        const siguiente = siguienteId ? episodeById(catalog, siguienteId) : null;
-        const ruta = siguiente?.segments[0]?.publicPath ?? "";
-        if (ruta.startsWith("/api/audio/")) {
-          const precarga = await urlDeSegmento(ruta, false);
-          if (precarga) {
-            segundo.dataset.audioRuta = ruta;
-            segundo.dataset.expira = String(precarga.expira);
-            segundo.dataset.assignedSrc = precarga.url;
-            segundo.src = precarga.url;
-            segundo.preload = "auto";
-          }
-        }
-      }
+      // Antes de la precarga: el motor ya tiene este episodio y su tiempo no puede contarse como del anterior.
       setPlayer((current) =>
         playerReducer(current, {
           type: "load",
@@ -263,6 +266,23 @@ export function LibraryProvider({ catalog, children }: { catalog: AppCatalog; ch
           rate,
         }),
       );
+      if (episode.segments.length === 1 && segundo) {
+        const idsPlay = playableIds(catalog);
+        const siguienteId = idsPlay[idsPlay.indexOf(episodeId) + 1];
+        const siguiente = siguienteId ? episodeById(catalog, siguienteId) : null;
+        const ruta = siguiente?.segments[0]?.publicPath ?? "";
+        if (ruta.startsWith("/api/audio/")) {
+          const precarga = await urlDeSegmento(ruta, () => false);
+          if (!vigente()) return false;
+          if (precarga) {
+            segundo.dataset.audioRuta = ruta;
+            segundo.dataset.expira = String(precarga.expira);
+            segundo.dataset.assignedSrc = precarga.url;
+            segundo.src = precarga.url;
+            segundo.preload = "auto";
+          }
+        }
+      }
       return true;
     },
     [catalog],
@@ -272,11 +292,17 @@ export function LibraryProvider({ catalog, children }: { catalog: AppCatalog; ch
     const engine = engineRef.current;
     if (!engine) return;
     const element = audioRefs.current[engine.activePortIndex()];
+    const cierre = cierres.current;
     const start = () => {
+      if (cierre !== cierres.current) return;
       void engine
         .play()
-        .then(() => setPlayer((current) => playerReducer(current, { type: "play" })))
-        .catch(reportError);
+        .then(() => {
+          if (cierre === cierres.current) setPlayer((current) => playerReducer(current, { type: "play" }));
+        })
+        .catch((error: unknown) => {
+          if (cierre === cierres.current) reportError(error);
+        });
     };
     if (!element || element.readyState >= 1) start();
     else element.addEventListener("canplay", start, { once: true });
@@ -397,7 +423,10 @@ export function LibraryProvider({ catalog, children }: { catalog: AppCatalog; ch
     const loop = (now: number) => {
       if (!dragging.current && now - last > 160) {
         last = now;
-        const time = engineRef.current?.currentGlobal();
+        const engine = engineRef.current;
+        // Al renovar la dirección del audio, el elemento marca 0 hasta que llegan sus metadatos.
+        const listo = engine && (audioRefs.current[engine.activePortIndex()]?.readyState ?? 0) >= 1;
+        const time = listo ? engine.currentGlobal() : null;
         if (time != null) setPlayer((state) => playerReducer(state, { type: "tick", globalTime: time }));
       }
       frame = requestAnimationFrame(loop);
@@ -449,6 +478,19 @@ export function LibraryProvider({ catalog, children }: { catalog: AppCatalog; ch
     if (current.status === "ended") engineRef.current.seek(0, false);
     playWhenReady();
   }, [playWhenReady]);
+
+  const closePlayer = useCallback(() => {
+    cierres.current += 1;
+    pending.current = null;
+    const state = playerRef.current;
+    if (hydrated && state.status !== "idle") persistProgress(state);
+    engineRef.current?.pause();
+    audioRefs.current.forEach(soltar);
+    playerRef.current = { ...initialPlayerState, rate: state.rate };
+    setPlayer(playerRef.current);
+    setSleepUntil(null);
+    setClosed(true);
+  }, [hydrated, persistProgress]);
 
   const seek = useCallback(
     (seconds: number) => {
@@ -509,18 +551,25 @@ export function LibraryProvider({ catalog, children }: { catalog: AppCatalog; ch
     }
     element.dataset.reintentos = String(hechos + 1);
     const segundo = element.currentTime;
-    void urlDeSegmento(ruta, true).then((firmada) => {
-      if (!firmada) return;
+    const cierre = cierres.current;
+    const vigente = () => cierre === cierres.current;
+    void urlDeSegmento(ruta, vigente).then((firmada) => {
+      if (!firmada || !vigente()) return;
       element.dataset.expira = String(firmada.expira);
       element.dataset.assignedSrc = firmada.url;
       element.src = firmada.url;
       const aplicar = () => {
+        if (!vigente()) return;
         try {
           element.currentTime = segundo;
         } catch {
           /* The browser applies this once metadata arrives. */
         }
-        if (playerRef.current.status === "playing") void element.play().catch(reportError);
+        if (playerRef.current.status === "playing") {
+          void element.play().catch((error: unknown) => {
+            if (vigente()) reportError(error);
+          });
+        }
       };
       if (element.readyState >= 1) aplicar();
       else element.addEventListener("loadedmetadata", aplicar, { once: true });
@@ -538,6 +587,7 @@ export function LibraryProvider({ catalog, children }: { catalog: AppCatalog; ch
   };
 
   const onEnded = (index: 0 | 1) => {
+    if (!playerRef.current.episodeId) return;
     const result = engineRef.current?.handleEnded(index);
     if (!result || result.kind === "ignored") return;
     if (result.kind === "advanced") {
@@ -566,6 +616,19 @@ export function LibraryProvider({ catalog, children }: { catalog: AppCatalog; ch
     const episode = catalog.episodes.find((item) => item.id === player.episodeId);
     if (!episode) {
       navigator.mediaSession.metadata = null;
+      navigator.mediaSession.playbackState = "none";
+      for (const action of ["play", "pause", "seekbackward", "seekforward"] as const) {
+        try {
+          navigator.mediaSession.setActionHandler(action, null);
+        } catch {
+          /* This browser does not expose that media action. */
+        }
+      }
+      try {
+        navigator.mediaSession.setPositionState?.();
+      } catch {
+        /* Position state is optional. */
+      }
       return;
     }
     const frame = frameAt(catalog.cues, catalog.captions, player.globalTime, true);
@@ -629,6 +692,8 @@ export function LibraryProvider({ catalog, children }: { catalog: AppCatalog; ch
     loadEpisode,
     playEpisode,
     toggle,
+    closePlayer,
+    playerClosed: closed && !player.episodeId,
     seek,
     seekBy,
     setRate,
