@@ -4,6 +4,7 @@ import {
   CLAVE_PREFERENCIAS_HOY,
   PREFERENCIAS_INICIALES,
   alternarVisible,
+  bloquesDeHoy,
   mover,
   ordenar,
   parseHuella,
@@ -26,7 +27,7 @@ import {
 describe("preferencias de Hoy", () => {
   it("usa una clave propia y versionada", () => {
     expect(CLAVE_PREFERENCIAS_HOY).toBe("audite.hoy.preferencias.v1");
-    expect(BLOQUES_HOY).toEqual(["camino", "en-curso", "continuar", "historias"]);
+    expect(BLOQUES_HOY).toEqual(["evangelio", "camino", "en-curso", "continuar", "historias"]);
   });
 
   it("una entrada corrupta cae al valor por defecto", () => {
@@ -49,7 +50,7 @@ describe("preferencias de Hoy", () => {
 
   it("oculta y vuelve a mostrar sin perder el sitio", () => {
     const oculto = alternarVisible(PREFERENCIAS_INICIALES.bloques, "continuar");
-    expect(visibles(BLOQUES_HOY, oculto)).toEqual(["camino", "en-curso", "historias"]);
+    expect(visibles(BLOQUES_HOY, oculto)).toEqual(["evangelio", "camino", "en-curso", "historias"]);
     expect(ordenar(BLOQUES_HOY, oculto)).toEqual([...BLOQUES_HOY]);
     expect(visibles(BLOQUES_HOY, alternarVisible(oculto, "continuar"))).toEqual([...BLOQUES_HOY]);
   });
@@ -58,10 +59,25 @@ describe("preferencias de Hoy", () => {
     let lista: ListaOrdenada = PREFERENCIAS_INICIALES.bloques;
     lista = mover(BLOQUES_HOY, lista, "historias", -1);
     lista = mover(BLOQUES_HOY, lista, "historias", -1);
-    expect(visibles(BLOQUES_HOY, lista)).toEqual(["camino", "historias", "en-curso", "continuar"]);
-    expect(mover(BLOQUES_HOY, lista, "camino", -1)).toBe(lista);
-    expect(puedeMover(BLOQUES_HOY, lista, "camino")).toEqual({ subir: false, bajar: true });
+    expect(visibles(BLOQUES_HOY, lista)).toEqual(["evangelio", "camino", "historias", "en-curso", "continuar"]);
+    expect(mover(BLOQUES_HOY, lista, "evangelio", -1)).toBe(lista);
+    expect(puedeMover(BLOQUES_HOY, lista, "evangelio")).toEqual({ subir: false, bajar: true });
     expect(puedeMover(BLOQUES_HOY, lista, "continuar")).toEqual({ subir: true, bajar: false });
+  });
+
+  it("el Evangelio entra el primero para quien ya ordenó Hoy, y después respeta su sitio", () => {
+    const guardada: ListaOrdenada = { orden: ["historias", "camino", "en-curso", "continuar"], ocultos: ["continuar"] };
+    const { disponibles, lista } = bloquesDeHoy(guardada, true);
+    expect(visibles(disponibles, lista)).toEqual(["evangelio", "historias", "camino", "en-curso"]);
+    const movida = mover(disponibles, lista, "evangelio", 1);
+    expect(bloquesDeHoy(movida, true).lista).toBe(movida);
+    expect(visibles(disponibles, movida)[1]).toBe("evangelio");
+    expect(visibles(disponibles, bloquesDeHoy(PREFERENCIAS_INICIALES.bloques, true).lista)[0]).toBe("evangelio");
+  });
+
+  it("con las lecturas apagadas el Evangelio no figura, ni siquiera al editar", () => {
+    const { disponibles, lista } = bloquesDeHoy({ orden: ["evangelio", "historias"], ocultos: [] }, false);
+    expect(ordenar(disponibles, lista)).toEqual(["historias", "camino", "en-curso", "continuar"]);
   });
 
   it("un contenido empezado nuevo aparece visible al final de su grupo", () => {

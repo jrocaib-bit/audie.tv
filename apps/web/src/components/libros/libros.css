@@ -71,6 +71,18 @@
   font-weight: 700;
 }
 
+/* Separador de escena «*». La sangría compensa el espacio que letter-spacing deja tras el asterisco. */
+.lector-separador {
+  text-align: center;
+  letter-spacing: 0.3em;
+  text-indent: 0.3em;
+}
+
+.lector-bloque[data-separador],
+.lector-bloque[data-separador] + .lector-bloque {
+  margin-top: 2em;
+}
+
 .lector-subrayado {
   background: var(--lector-marca);
   color: inherit;

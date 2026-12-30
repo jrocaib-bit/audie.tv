@@ -5,10 +5,10 @@ export const PRECIO = {
   anio: "8,00 €",
 } as const;
 
-export const ETIQUETA_LANZAMIENTO = "Precio de lanzamiento hasta el 5 de enero";
-export const LETRA_LANZAMIENTO = "Si te suscribes antes del 6 de enero, pagarás 8 € al año mientras mantengas tu suscripción activa.";
+export const ETIQUETA_LANZAMIENTO = "Precio especial hasta el 16 de mayo";
+export const LETRA_LANZAMIENTO = "Si te suscribes antes del 17 de mayo, pagarás 8 € al año mientras mantengas tu suscripción activa.";
 
-/** Desde el 6 de enero de 2027, para una suscripción anual nueva. */
+/** Desde el 17 de mayo de 2027, para una suscripción anual nueva. */
 export const PRECIO_ANUAL_SIGUIENTE = "12,99 €";
 export const PRECIO_MES_TEXTO = "1,99 € al mes";
 export const PRECIO_ANIO_TEXTO = "8,00 € al año";
@@ -27,12 +27,12 @@ function calendarioMadrid(fecha: Date): { y: number; m: number; d: number } {
   return { y: leer("year"), m: leer("month"), d: leer("day") };
 }
 
-/** Antes del 6 de enero de 2027, 00:00 Europe/Madrid. */
+/** Antes del 17 de mayo de 2027, 00:00 Europe/Madrid (hasta el 16 de mayo incluido). */
 export function anualDeLanzamiento(cuando: Date): boolean {
   const dia = calendarioMadrid(cuando);
   if (dia.y !== 2027) return dia.y < 2027;
-  if (dia.m !== 1) return dia.m < 1;
-  return dia.d < 6;
+  if (dia.m !== 5) return dia.m < 5;
+  return dia.d < 17;
 }
 
 export function precioDeSuscripcion(plan: "mensual" | "anual", cuando: Date, tipo: TipoAnual = "nuevo"): string {
@@ -48,14 +48,14 @@ export function precioLanzamientoActivo(valor: string | undefined = process.env.
 
 export function etiquetaDeLanzamiento(lang: "es" | "en", activo = precioLanzamientoActivo()): string | null {
   if (!activo) return null;
-  return lang === "en" ? "Launch price until 5 January" : ETIQUETA_LANZAMIENTO;
+  return lang === "en" ? "Special price until 16 May" : ETIQUETA_LANZAMIENTO;
 }
 
 /** Letra pequeña del anual. Solo acompaña a la etiqueta, y solo con el flag encendido. */
 export function letraDeLanzamiento(lang: "es" | "en", activo = precioLanzamientoActivo()): string | null {
   if (!activo) return null;
   return lang === "en"
-    ? "If you subscribe before 6 January, you will pay €8 a year for as long as you keep your subscription active."
+    ? "If you subscribe before 17 May, you will pay €8 a year for as long as you keep your subscription active."
     : LETRA_LANZAMIENTO;
 }
 

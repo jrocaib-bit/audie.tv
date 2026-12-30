@@ -23,6 +23,7 @@ import { Ring } from "../../ui/Ring";
 import { hapticoExito, useTema } from "../../ui/tema";
 import { useContextoCatalogo } from "../../ui/useHoy";
 import { useReproducir } from "../../ui/useReproducir";
+import { useRetoMedicion } from "../../ui/useRetoMedicion";
 import { chipDeReto } from "../retos";
 
 export default function RetoDetalle() {
@@ -57,6 +58,9 @@ export default function RetoDetalle() {
     if (hechosN > hechosPrevios.current) hapticoExito();
     hechosPrevios.current = hechosN;
   }, [hechosN]);
+
+  // challenge_started al unirse; challenge_day_completed / challenge_completed cuando un día pasa a hecho.
+  const empezarReto = useRetoMedicion(id, pasos, (episodio) => Boolean(episodio && library.progress.episodes[episodio]?.completed), hoyIso);
 
   if (!datos || !tarjeta || pasos.length === 0) return null;
 
@@ -192,6 +196,7 @@ export default function RetoDetalle() {
             icono="play"
             onPress={() => {
               if (hechosN === 0) hapticoExito();
+              empezarReto();
               const pos = Math.max(0, pasos.findIndex((p) => p.episodio === siguienteGrabado && !completado(p.episodio)));
               reproducirId(siguienteGrabado, { contexto: { tipo: "reto", id }, pos });
             }}

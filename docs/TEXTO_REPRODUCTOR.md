@@ -52,7 +52,12 @@ Un fichero por episodio e idioma. Nombre relativo `<idioma>/<idEpisodio>.json`, 
 
 `GET /api/texto/<id>?lang=es`
 
-- `como-audio`: mismas reglas que el audio del episodio. Reutiliza `esAudioGratis` y `puedeEscuchar` de `lib/audio-acceso.ts` y el origen de sesión de `lib/sesion-servidor.ts`, el mismo que usa `/api/audio/<id>`. Quien puede escuchar, puede leer.
+Las lecturas de la misa tienen una regla propia: gratis con cuenta registrada ([LECTURA.md](LECTURA.md)). Lo de aquí vale para el texto del reproductor y los capítulos.
+
+- `como-audio`: mismas reglas que el audio del episodio. Reutiliza `esAudioGratis` y `puedeEscuchar` de `lib/audio-acceso.ts` y el origen de sesión de `lib/sesion-servidor.ts`, el mismo que usa `/api/audio/<id>`. Quien puede escuchar, puede leer. En lo que no es gratis, depende de `AUDIO_ACCESO`:
+  - `internos`: el correo está en `AUDIO_EMAILS_PERMITIDOS`, o la cuenta es registrada y tiene `subscription_status = active`. A los internos no se les lee la suscripción, así que un fallo ahí no les quita el acceso. A los demás, si esa lectura falla, se les responde 403.
+  - `suscripcion`: solo `subscription_status = active`.
+  - Vacío o cualquier otro valor: nadie.
 - `suscripcion`: hace falta sesión y `subscription_status = active`, también en episodios de audio gratis.
 - `abierto`: sin comprobación. Solo para pruebas.
 

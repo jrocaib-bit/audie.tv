@@ -2,7 +2,7 @@
 
 import { COLOR_HEX, diaLiturgico, formatClock, nombreCorto, playableEpisodes, t } from "@audite/domain";
 import { Lienzo } from "@/components/sala/lienzo";
-import { Pause, Play } from "lucide-react";
+import { Pause, Play, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useRef } from "react";
@@ -73,8 +73,9 @@ export function SiteHeader() {
 
 export function VeloCromo() {
   const pathname = usePathname();
+  const { playerClosed } = useLibrary();
   if (pathname === "/ahora" || pathname === "/anio" || pathname === "/coche" || pathname === "/compartir" || esRutaPublica(pathname)) return null;
-  return <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 h-52 bg-gradient-to-t from-background from-35% via-background/80 to-transparent md:hidden" />;
+  return <div className={`pointer-events-none fixed inset-x-0 bottom-0 z-30 ${playerClosed ? "h-34" : "h-52"} bg-gradient-to-t from-background from-35% via-background/80 to-transparent md:hidden`} />;
 }
 
 export function TabBar() {
@@ -107,13 +108,13 @@ export function TabBar() {
 
 export function MiniPlayer() {
   const pathname = usePathname();
-  const { catalog, player, settings, toggle } = useLibrary();
+  const { catalog, player, settings, toggle, closePlayer, playerClosed } = useLibrary();
   const locale = settings.uiLocale;
   const router = useRouter();
   const cuando = useSearchParams().get("cuando");
   const origen = useRef(0);
   const colorDia = COLOR_HEX[diaLiturgico(useMemo(() => fechaDeCuando(cuando), [cuando])).color];
-  if (pathname === "/ahora" || pathname === "/anio" || pathname === "/coche" || pathname === "/compartir" || esRutaPublica(pathname)) return null;
+  if (pathname === "/ahora" || pathname === "/anio" || pathname === "/coche" || pathname === "/compartir" || esRutaPublica(pathname) || playerClosed) return null;
   const episode = catalog.episodes.find((item) => item.id === player.episodeId);
   const listo = playableEpisodes(catalog)[0] ?? null;
   const activo = Boolean(episode && player.episodeId && player.status !== "idle");
@@ -132,9 +133,9 @@ export function MiniPlayer() {
         </span>
         <Link href="/ahora" className="audite-pulso flex min-h-11 min-w-0 flex-1 items-center gap-3" aria-label={t(locale, "openNow")} onClick={(event) => { event.preventDefault(); irAlReproductor(router.push); }}>
           {obraDeEpisodio(episode?.id ?? "gn-01") ? (
-            <Lienzo src={obraWebp(obraDeEpisodio(episode?.id ?? "gn-01")!)} className="audite-portada size-11 shrink-0 rounded-2xl" />
+            <Lienzo src={obraWebp(obraDeEpisodio(episode?.id ?? "gn-01")!)} className="mini-portada audite-portada size-11 shrink-0 rounded-2xl" />
           ) : (
-            <span className="size-11 shrink-0 rounded-2xl bg-[#0C0B09]" />
+            <span className="mini-portada size-11 shrink-0 rounded-2xl bg-[#0C0B09]" />
           )}
           <span className="min-w-0">
             <span className="font-display block truncate text-base leading-tight">{visible ? nombreCorto(visible, locale) : (locale === "en" ? "Soon" : "Pronto")}</span>
@@ -160,6 +161,17 @@ export function MiniPlayer() {
             {playing ? <Pause strokeWidth={1.5} className="size-5" /> : <Play strokeWidth={1.5} className="size-5" />}
           </button>
         )}
+        <button
+          type="button"
+          onClick={closePlayer}
+          // Deslizar hacia arriba abre el reproductor y la barra espaciadora pausa: aquí solo se cierra.
+          onPointerUp={(event) => event.stopPropagation()}
+          onKeyDown={(event) => { if (event.key === " ") event.stopPropagation(); }}
+          className="audite-pulso -mx-2 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-acento"
+          aria-label={t(locale, "playerClose")}
+        >
+          <X aria-hidden="true" strokeWidth={1.5} className="size-5" />
+        </button>
       </div>
     </div>
   );
@@ -213,9 +225,9 @@ export function SalidaSitio() {
 
 export function AppFrame({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { reduceMotion } = useLibrary();
+  const { reduceMotion, playerClosed } = useLibrary();
   return (
-    <div className="flex min-h-full flex-col">
+    <div className="flex min-h-full flex-col" data-reproductor-cerrado={playerClosed ? "" : undefined}>
       <SiteHeader />
       <SalidaSitio />
       <div key={pathname} className={reduceMotion ? "flex-1" : "audite-fundido flex-1"}>{children}</div>

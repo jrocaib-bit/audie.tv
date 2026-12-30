@@ -22,7 +22,7 @@ import { Lienzo, LienzoCard } from "@/components/sala/lienzo";
 import { PlanCard } from "@/components/sala/plan-card";
 import { Rail } from "@/components/sala/rail";
 import { RetoCartel } from "@/components/sala/reto-cartel";
-import { tiendasVisibles } from "@/lib/tiendas-app";
+import { tiendasDelServidor } from "@/lib/tiendas-app";
 import { PaywallWeb } from "@/components/paywall-web";
 import { EnlaceCuenta } from "@/components/enlace-cuenta";
 import { EnlaceSoporte } from "@/components/enlace-soporte";
@@ -156,7 +156,7 @@ function tituloDe(id: string, ui: "es" | "en"): string {
   return episodio?.tituloCorto?.[ui] || episodio?.titulo?.[ui] || obraDeEpisodio(id)?.titulo[ui] || id;
 }
 
-export function SitioHome({ lang }: { lang: string }) {
+export function SitioHome({ lang, evangelio = null }: { lang: string; evangelio?: ReactNode }) {
   const copy = copiaSitio(lang);
   const ui = idiomaUi(lang);
   const portada = obraDeEpisodio("gn-01");
@@ -203,7 +203,7 @@ export function SitioHome({ lang }: { lang: string }) {
   const ceeLinea = lineaCee(ui);
   const temporadas = ["adviento-isaias", "navidad-infancia", "cuaresma-40"].flatMap((id) => retosDeTemporada().filter((reto) => reto.id === id));
   const portadas = portadasSinRepetir(temporadas, catalogo.rangos, usadas);
-  const tiendas = tiendasVisibles();
+  const tiendas = tiendasDelServidor();
   const aviso = `/${lang}/app#aviso`;
   const funciones = [
     [copy.appPaths, "caminos"],
@@ -247,6 +247,7 @@ export function SitioHome({ lang }: { lang: string }) {
               {!hayHeroExterno ? <div className="mt-8 md:absolute md:right-8 md:bottom-8 md:mt-0 md:max-w-xs"><Placa obra={portada} lang={ui} /></div> : null}
             </div>
           </section>
+          {evangelio}
           {prueba.length > 0 ? (
             <Rail titulo={copy.todayTitle}>
               {prueba.map((episodio) => (
@@ -425,7 +426,7 @@ export function SitioMembresia({ lang }: { lang: string }) {
     <>
       <main className="mx-auto grid w-full max-w-6xl gap-10 px-5 py-12 md:grid-cols-[1.1fr_0.9fr] md:px-8 md:py-16">
         <div>
-          <PaywallWeb lang={lang} lanzamiento={precioLanzamientoActivo()} />
+          <PaywallWeb lang={lang} lanzamiento={precioLanzamientoActivo()} tiendas={tiendasDelServidor()} />
           <div className="mx-auto mt-2 grid max-w-xl gap-2 px-5 text-sm text-[#B7AB9C]">
             <p>{copy.durationNote}</p>
             <p>{copy.familyNote}</p>

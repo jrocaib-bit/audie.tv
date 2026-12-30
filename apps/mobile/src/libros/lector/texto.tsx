@@ -1,4 +1,4 @@
-import { aplicarSubrayados, trozosDeHtml, type AnotacionesLibro, type BloqueLibro } from "@audite/domain";
+import { aplicarSubrayados, esSeparadorEscena, trozosDeHtml, type AnotacionesLibro, type BloqueLibro } from "@audite/domain";
 import { memo, useMemo, type ReactNode } from "react";
 import { Platform, Text, View, type GestureResponderEvent, type TextStyle } from "react-native";
 import { LETRA } from "../estilos";
@@ -14,7 +14,7 @@ type Props = {
   tamano: number;
   tema: ColoresLector;
   acento: string;
-  /** Párrafo que sigue a otro párrafo: lleva sangría de primera línea. */
+  /** Sangría de primera línea, según `llevaSangria`. */
   sangria: boolean;
   subrayados: AnotacionesLibro["subrayados"];
   seleccion: SeleccionLector;
@@ -41,7 +41,7 @@ export function estiloTexto(bloque: BloqueLibro, tamano: number, tema: ColoresLe
     fontSize: bloque.tipo === "pasaje" ? Math.round(tamano * 0.95) : bloque.tipo === "subtitulo" ? Math.round(tamano * 1.08) : tamano,
     lineHeight: lh,
     color: bloque.tipo === "pasaje" ? tema.muted : tema.ink,
-    textAlign: justificado && bloque.tipo !== "subtitulo" ? "justify" : "left",
+    textAlign: esSeparadorEscena(bloque) ? "center" : justificado && bloque.tipo !== "subtitulo" ? "justify" : "left",
     ...(bloque.tipo === "subtitulo" ? { fontWeight: "700" } : null),
     ...GUIONES_WEB,
   };

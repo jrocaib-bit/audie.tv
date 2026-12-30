@@ -69,7 +69,7 @@ export function Entrar({ lang, google = false }: { lang: string; google?: boolea
               aria-label={copy.correo}
               placeholder={copy.correo}
               onChange={(event) => setCorreo(event.target.value)}
-              className="h-12 rounded-full border border-[#2E2924] bg-[#1B1815] px-5 focus:border-[#E0C48A] focus:outline-none"
+              className="h-12 w-full min-w-0 rounded-full border border-[#2E2924] bg-[#1B1815] px-5 focus:border-[#E0C48A] focus:outline-none"
             />
             <button type="submit" className="inline-flex h-12 items-center justify-center rounded-full border border-[#E0C48A] text-[#E0C48A] hover:bg-[#E0C48A]/10">
               {copy.enviar}

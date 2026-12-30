@@ -66,10 +66,7 @@ export function RetoV2({ reto, tituloServidor = false }: { reto: Reto; tituloSer
     void sesionWeb().then((actual) => setSesion(Boolean(actual)));
   }, []);
   const accion = sesion === null ? null : accionReto(sesion, "es", `/reto/${reto.id}`);
-  const yaEmpezado = estado.hechos.length > 0;
-  useEffect(() => {
-    if (sesion && yaEmpezado) medir("challenge_started", { reto_id: reto.id });
-  }, [sesion, yaEmpezado, reto.id]);
+  // challenge_started solo se emite al pulsar «Empezar»: nunca al montar ni al recargar con progreso local.
 
   return (
     <main id="contenido" className="app-clear bg-[#100E0C] text-[#F4ECE2]">

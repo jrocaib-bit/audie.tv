@@ -2,8 +2,8 @@
  "fuente": "torres-amat",
  "total": 516,
  "texto_resaltado": 109,
- "texto": 392,
- "sin_texto": 15,
+ "texto": 407,
+ "sin_texto": 0,
  "episodios": {
   "gn-01": {
    "estado": "texto",
@@ -162,9 +162,9 @@
    "versiculos": 60
   },
   "ex-18": {
-   "estado": "sin_texto",
-   "versiculos": null,
-   "motivo": "cap. 40: texto omitido en la fuente"
+   "estado": "texto",
+   "versiculos": 79,
+   "mapeo": "capitulos"
   },
   "lv-01": {
    "estado": "texto_resaltado",
@@ -567,9 +567,9 @@
    "versiculos": 66
   },
   "1re-07": {
-   "estado": "sin_texto",
-   "versiculos": null,
-   "motivo": "cap. 9: texto omitido en la fuente"
+   "estado": "texto",
+   "versiculos": 57,
+   "mapeo": "capitulos"
   },
   "1re-08": {
    "estado": "texto",
@@ -810,9 +810,9 @@
    "versiculos": 66
   },
   "tob-04": {
-   "estado": "sin_texto",
-   "versiculos": null,
-   "motivo": "identidad de capítulo no confirmada: [10, 11]"
+   "estado": "texto",
+   "versiculos": 46,
+   "mapeo": "capitulos"
   },
   "tob-05": {
    "estado": "texto",
@@ -830,23 +830,24 @@
    "mapeo": "capitulos"
   },
   "jdt-03": {
-   "estado": "sin_texto",
-   "versiculos": null,
-   "motivo": "identidad de capítulo no confirmada: [7]"
+   "estado": "texto",
+   "versiculos": 59,
+   "mapeo": "capitulos"
   },
   "jdt-04": {
    "estado": "texto",
-   "versiculos": 21
+   "versiculos": 60,
+   "mapeo": "capitulos"
   },
   "jdt-05": {
-   "estado": "sin_texto",
-   "versiculos": null,
-   "motivo": "identidad de capítulo no confirmada: [13]"
+   "estado": "texto",
+   "versiculos": 51,
+   "mapeo": "capitulos"
   },
   "jdt-06": {
-   "estado": "sin_texto",
-   "versiculos": null,
-   "motivo": "identidad de capítulo no confirmada: [15]"
+   "estado": "texto",
+   "versiculos": 64,
+   "mapeo": "capitulos"
   },
   "est-01": {
    "estado": "texto",
@@ -854,13 +855,13 @@
   },
   "est-02": {
    "estado": "texto",
-   "versiculos": 69,
+   "versiculos": 72,
    "mapeo": "capitulos"
   },
   "est-03": {
-   "estado": "sin_texto",
-   "versiculos": null,
-   "motivo": "el audio incluye las adiciones griegas de Ester en estos capítulos y la edición de 1836 las separa (palabras Torres Amat/CEE: [(5, 0.68)])"
+   "estado": "texto",
+   "versiculos": 54,
+   "mapeo": "capitulos"
   },
   "est-04": {
    "estado": "texto",
@@ -1139,23 +1140,20 @@
    "versiculos": 91
   },
   "ecl-01": {
-   "estado": "sin_texto",
-   "versiculos": null,
-   "motivo": "límites distintos: manifiesto 4:17, fuente 4:16"
+   "estado": "texto",
+   "versiculos": 83
   },
   "ecl-02": {
    "estado": "texto",
-   "versiculos": 78
+   "versiculos": 77
   },
   "ecl-03": {
-   "estado": "sin_texto",
-   "versiculos": null,
-   "motivo": "límites distintos: manifiesto 12:14, fuente 12:15"
+   "estado": "texto",
+   "versiculos": 63
   },
   "cant-01": {
-   "estado": "sin_texto",
-   "versiculos": null,
-   "motivo": "cap. 1: texto omitido en la fuente"
+   "estado": "texto",
+   "versiculos": 60
   },
   "cant-02": {
    "estado": "texto",
@@ -1488,13 +1486,12 @@
    "versiculos": 56
   },
   "ez-08": {
-   "estado": "sin_texto",
-   "versiculos": null,
-   "motivo": "límites distintos: manifiesto 20:44, fuente 20:49"
+   "estado": "texto",
+   "versiculos": 58
   },
   "ez-09": {
    "estado": "texto",
-   "versiculos": 63
+   "versiculos": 68
   },
   "ez-10": {
    "estado": "texto",
@@ -1557,9 +1554,8 @@
    "versiculos": 34
   },
   "dn-04": {
-   "estado": "sin_texto",
-   "versiculos": null,
-   "motivo": "límites distintos: manifiesto 6:29, fuente 6:28"
+   "estado": "texto",
+   "versiculos": 59
   },
   "dn-05": {
    "estado": "texto",
@@ -1594,9 +1590,8 @@
    "versiculos": 66
   },
   "jl-01": {
-   "estado": "sin_texto",
-   "versiculos": null,
-   "motivo": "capítulos ausentes en la fuente"
+   "estado": "texto",
+   "versiculos": 73
   },
   "am-01": {
    "estado": "texto",
@@ -1619,13 +1614,12 @@
    "versiculos": 47
   },
   "miq-01": {
-   "estado": "sin_texto",
-   "versiculos": null,
-   "motivo": "límites distintos: manifiesto 4:14, fuente 4:13"
+   "estado": "texto",
+   "versiculos": 55
   },
   "miq-02": {
    "estado": "texto",
-   "versiculos": 51
+   "versiculos": 50
   },
   "nah-01": {
    "estado": "texto",
@@ -1656,9 +1650,8 @@
    "versiculos": 61
   },
   "mal-01": {
-   "estado": "sin_texto",
-   "versiculos": null,
-   "motivo": "límites distintos: manifiesto 3:24, fuente 3:18"
+   "estado": "texto",
+   "versiculos": 55
   },
   "mt-01": {
    "estado": "texto_resaltado",

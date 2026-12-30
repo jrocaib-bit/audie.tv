@@ -1,8 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const doble = vi.hoisted(() => ({
-  email: "ana@audite.tv",
-  status: "none",
+  email: "ana@audite.tv" as string | undefined,
+  status: "none" as string | null,
+  anonima: false,
+  metadatos: {} as Record<string, unknown>,
+  fallo: null as "error" | "excepcion" | null,
+  consultas: 0,
   signedUrl: "https://cdn.example/audio.mp3",
   firmaError: null as { message: string } | null,
   userError: null as { message: string } | null,
@@ -12,14 +16,19 @@ vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
     auth: {
       getUser: async () => ({
-        data: { user: doble.userError ? null : { id: "usuario-1", email: doble.email } },
+        data: { user: doble.userError ? null : { id: "usuario-1", email: doble.email, is_anonymous: doble.anonima, user_metadata: doble.metadatos } },
         error: doble.userError,
       }),
     },
     from: () => ({
       select: () => ({
         eq: () => ({
-          maybeSingle: async () => ({ data: { status: doble.status }, error: null }),
+          maybeSingle: async () => {
+            doble.consultas += 1;
+            if (doble.fallo === "excepcion") throw new Error("sin red");
+            // Con error, el dato no vale aunque diga active.
+            return { data: doble.status === null ? null : { status: doble.status }, error: doble.fallo ? { message: "caída" } : null };
+          },
         }),
       }),
     }),
@@ -43,7 +52,7 @@ function pedir(id: string, token?: string) {
 describe("ruta de audio", () => {
   beforeEach(() => {
     doble.email = "ana@audite.tv";
-    doble.status = "none";
+    Object.assign(doble, { status: "none", anonima: false, metadatos: {}, fallo: null, consultas: 0 });
     doble.firmaError = null;
     doble.userError = null;
     process.env.NEXT_PUBLIC_SUPABASE_URL = "https://qdjowihivtqoelurvyke.supabase.co";
@@ -84,6 +93,65 @@ describe("ruta de audio", () => {
     doble.email = "otra@audite.tv";
     const respuesta = await pedir("gn-02", "token");
     expect(respuesta.status).toBe(403);
+  });
+
+  describe("internos: lista o suscripción activa", () => {
+    it("un interno escucha sin suscripción aunque su lectura falle, porque ni se consulta", async () => {
+      for (const fallo of [null, "error", "excepcion"] as const) {
+        doble.fallo = fallo;
+        expect((await pedir("gn-02", "token")).status, String(fallo)).toBe(200);
+      }
+      expect(doble.consultas).toBe(0);
+    });
+
+    it("con status active se escucha sin estar en la lista, también con la lista vacía", async () => {
+      Object.assign(doble, { email: "otra@audite.tv", status: "active" });
+      expect((await pedir("gn-02", "token")).status).toBe(200);
+      process.env.AUDIO_EMAILS_PERMITIDOS = "";
+      expect((await pedir("gn-02", "token")).status).toBe(200);
+    });
+
+    it("cualquier otro estado, o ninguna fila, da 403 aunque user_metadata diga active", async () => {
+      Object.assign(doble, { email: "otra@audite.tv", metadatos: { status: "active", subscription_status: "active", premium: true } });
+      for (const status of ["none", "pending", "inactive", "trialing", "ACTIVE", "", null]) {
+        doble.status = status;
+        const respuesta = await pedir("gn-02", "token");
+        expect(respuesta.status, String(status)).toBe(403);
+        expect(await respuesta.json()).toEqual({ error: "sin-permiso" });
+      }
+    });
+
+    it("si falla la consulta no se abre por Premium", async () => {
+      Object.assign(doble, { email: "otra@audite.tv", status: "active" });
+      for (const fallo of ["error", "excepcion"] as const) {
+        doble.fallo = fallo;
+        expect((await pedir("gn-02", "token")).status, fallo).toBe(403);
+      }
+    });
+
+    it("sin token, con un token que no vale o con cuenta anónima, active no abre nada", async () => {
+      doble.status = "active";
+      expect((await pedir("gn-02")).status).toBe(401);
+      doble.userError = { message: "jwt" };
+      expect((await pedir("gn-02", "token")).status).toBe(401);
+      Object.assign(doble, { userError: null, email: undefined, anonima: true });
+      expect((await pedir("gn-02", "token")).status).toBe(403);
+    });
+  });
+
+  it("un modo vacío o desconocido niega a todos, incluso a un interno con active", async () => {
+    doble.status = "active";
+    for (const modo of ["", "todos", "active"]) {
+      process.env.AUDIO_ACCESO = modo;
+      expect((await pedir("gn-02", "token")).status, modo).toBe(403);
+    }
+  });
+
+  it("en modo suscripcion la lista interna no cuenta", async () => {
+    process.env.AUDIO_ACCESO = "suscripcion";
+    expect((await pedir("gn-02", "token")).status).toBe(403);
+    doble.status = "active";
+    expect((await pedir("gn-02", "token")).status).toBe(200);
   });
 
   it("firma una hora cuando el correo está permitido", async () => {

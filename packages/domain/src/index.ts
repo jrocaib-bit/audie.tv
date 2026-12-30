@@ -15,6 +15,8 @@ export {
   textoAvisoLiturgico,
   textoDiaLiturgico,
   tramosDelAnio,
+  type CicloDominical,
+  type CicloFerial,
   type ColorLiturgico,
   type DiaLiturgico,
   type CompaneroReto,
@@ -174,7 +176,7 @@ export {
 export { pruebaSocial } from "./prueba-social";
 export { lineaIdiomas } from "./idiomas-linea";
 export { textosAlta, type TextosAlta } from "./alta-ui";
-export { accionReto, destinoTrasEntrar, hrefEntrarConNext, hrefEntrarParaReto, hrefEntrarParaLibros, hrefEntrarParaSala, rutaInternaSegura, rutaRetoSegura, rutaVueltaSegura, type AccionReto } from "./retos-cuenta";
+export { accionReto, ctaInscripcionReto, destinoTrasEntrar, hrefEntrarConNext, hrefEntrarParaReto, hrefEntrarParaLibros, hrefEntrarParaSala, rutaInternaSegura, rutaLugarLectura, rutaRetoSegura, rutaVueltaSegura, type AccionReto, type EstadoInscripcionReto, type LugarLectura } from "./retos-cuenta";
 export {
   AUTH_URLS,
   PROVEEDORES_ALTA,
@@ -236,16 +238,31 @@ export {
 } from "./settings";
 export { citaEnCurso, clamp, formatClock, formatSpokenDuration, segundoDeCita } from "./time";
 export {
-  capituloDePrueba,
-  describirFuente,
+  diaEnMadrid,
   estadoTiempos,
+  fechaLecturaValida,
   inicioDelPasaje,
+  referenciaCapitulo,
+  rutaCapitulo,
+  rutaLecturas,
+  salmoVulgata,
   tiemposDeManifiesto,
   versiculoEnTiempo,
-  type CapituloTexto,
-  type MarcaTexto,
+  versiculosDeTramos,
+  type AudioLectura,
+  type CapituloLectura,
+  type CelebracionServida,
+  type EstadoLectura,
+  type EstadoLecturaServida,
+  type LecturaServida,
+  type LecturasDelDia,
+  type MisaServida,
+  type MotivoServido,
+  type OpcionServida,
   type TiempoVersiculo,
-  type VersiculoTexto,
+  type TipoLectura,
+  type TramoLectura,
+  type VersiculoLectura,
 } from "./lectura";
 export {
   ATRIBUCION_REFERENCIAS,
@@ -357,3 +374,4 @@ export {
   type TextoEpisodio,
   type VersiculoPanel,
 } from "./texto-panel";
+export * from "./lectura-vista";

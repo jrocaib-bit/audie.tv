@@ -1,5 +1,5 @@
 /** Métricas de página del lector: alturas de línea, sangría, cabecera y bloques medibles. Sin React Native. */
-import type { BloqueLibro } from "@audite/domain";
+import { esSeparadorEscena, type BloqueLibro } from "@audite/domain";
 import type { BloqueMedido } from "./paginacion";
 
 export const SANGRIA = "  ";
@@ -17,9 +17,15 @@ export function altoCabecera(lineasTitulo: number, tamano: number): number {
   return m.lhRotulo + 8 + Math.max(1, lineasTitulo) * m.lhTitulo + 28;
 }
 
-/** Sangría de primera línea: solo en el párrafo que sigue a otro párrafo. */
-export function llevaSangria(bloque: Pick<BloqueLibro, "tipo">, previo: Pick<BloqueLibro, "tipo"> | undefined): boolean {
-  return bloque.tipo === "parrafo" && previo?.tipo === "parrafo";
+type BloqueConTexto = Pick<BloqueLibro, "tipo" | "texto" | "referencias">;
+
+/**
+ * Sangría de primera línea: solo en el párrafo que sigue a otro párrafo. Ni el separador de escena «*»
+ * ni el párrafo que abre la escena siguiente la llevan. La usan la lectura, la medición y la estimación.
+ */
+export function llevaSangria(bloque: BloqueConTexto, previo: BloqueConTexto | undefined): boolean {
+  if (bloque.tipo !== "parrafo" || previo?.tipo !== "parrafo") return false;
+  return !esSeparadorEscena(bloque) && !esSeparadorEscena(previo);
 }
 
 export function espacioSobre(bloque: Pick<BloqueLibro, "tipo">, previo: Pick<BloqueLibro, "tipo"> | undefined, tamano: number): number {

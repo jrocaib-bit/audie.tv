@@ -5,54 +5,23 @@
 import {
   avisoFuente,
   marcaCapitulo,
-  CLAVE_TEXTO_MODO,
-  CLAVE_TEXTO_TAMANO,
   PALETA_TEXTO,
   PAUSA_DESPLAZAMIENTO_MS,
   TAMANOS_TEXTO,
   TAMANO_INICIAL,
   estaSincronizado,
-  leerModo,
-  leerTamano,
   marcasDeTiempo,
-  pasoTamano,
   textosPanel,
   versiculoActual,
   type ModoTexto,
   type TextoEpisodio,
 } from "@audite/domain";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, Pressable, ScrollView, Text, View, type ScrollViewInstance } from "react-native";
+import { usePreferenciasTexto } from "./lecturas/useLecturas";
 import type { CargaTexto } from "./texto";
 
 const ORO = "#C9A96E";
-
-function usePreferencias() {
-  const [tamano, setTamano] = useState(TAMANO_INICIAL);
-  const [modo, setModo] = useState<ModoTexto>("noche");
-  useEffect(() => {
-    void AsyncStorage.multiGet([CLAVE_TEXTO_TAMANO, CLAVE_TEXTO_MODO]).then((pares) => {
-      const mapa = new Map(pares);
-      setTamano(leerTamano(mapa.get(CLAVE_TEXTO_TAMANO)));
-      setModo(leerModo(mapa.get(CLAVE_TEXTO_MODO)));
-    });
-  }, []);
-  return {
-    tamano,
-    modo,
-    cambiarTamano(delta: -1 | 1) {
-      const siguiente = pasoTamano(tamano, delta);
-      setTamano(siguiente);
-      void AsyncStorage.setItem(CLAVE_TEXTO_TAMANO, String(siguiente));
-    },
-    alternarModo() {
-      const siguiente: ModoTexto = modo === "noche" ? "dia" : "noche";
-      setModo(siguiente);
-      void AsyncStorage.setItem(CLAVE_TEXTO_MODO, siguiente);
-    },
-  };
-}
 
 function useReducirMovimiento(preferencia: boolean): boolean {
   const [sistema, setSistema] = useState(false);
@@ -92,7 +61,7 @@ export function PanelTextoApp({
   onReintentar: () => void;
 }) {
   const tx = textosPanel(uiLocale);
-  const { tamano, modo, cambiarTamano, alternarModo } = usePreferencias();
+  const { tamano, modo, cambiarTamano, alternarModo } = usePreferenciasTexto();
   const paleta = PALETA_TEXTO[modo];
   if (carga.tipo === "apagado") return null;
   return (

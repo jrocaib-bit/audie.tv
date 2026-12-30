@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { SitioBiblia } from "@/components/biblia/indice-biblia";
+import { textoActivo } from "@/lib/texto/acceso";
 import { copiaSitio } from "@/sitio/i18n";
 
 export async function generateMetadata({ params }: { params: Promise<{ lang: string }> }): Promise<Metadata> {
@@ -11,5 +12,5 @@ export async function generateMetadata({ params }: { params: Promise<{ lang: str
 
 export default async function Page({ params }: { params: Promise<{ lang: string }> }) {
   const { lang } = await params;
-  return <SitioBiblia lang={lang} />;
+  return <SitioBiblia lang={lang} leer={textoActivo()} />;
 }

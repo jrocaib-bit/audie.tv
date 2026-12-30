@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  aplicarSubrayados, afirmativo, capituloParaVista, cortarLibro, hrefEpisodioDesdeLibro, recomendarLibros,
+  aplicarSubrayados, afirmativo, capituloParaVista, cortarLibro, esSeparadorEscena, hrefEpisodioDesdeLibro, recomendarLibros,
   rangoDeFrase, rutaLibrosSegura, textoDeTrozos, trozosDeHtml, urlAmazonSegura,
   type LibroParaRecomendar, type LibroTexto,
 } from "./libros";
@@ -63,6 +63,22 @@ describe("texto de un bloque", () => {
       ["Ho", undefined], ["la ", ["s1"]], ["mun", ["s1"]], ["do", undefined], [" entero", undefined],
     ]);
     expect(textoDeTrozos(pintados)).toBe("Hola mundo entero");
+  });
+});
+
+describe("esSeparadorEscena", () => {
+  const parrafo = (texto: string) => ({ tipo: "parrafo" as const, texto, referencias: [] });
+  it("reconoce un párrafo que solo lleva un asterisco, con o sin espacios alrededor", () => {
+    expect(esSeparadorEscena(parrafo("*"))).toBe(true);
+    expect(esSeparadorEscena(parrafo(" *\n"))).toBe(true);
+  });
+  it("un asterisco dentro de una frase, varios asteriscos o un texto vacío no son separador", () => {
+    for (const texto of ["Una frase con * dentro.", "* Una nota", "Una nota *", "***", "* * *", ""]) expect(esSeparadorEscena(parrafo(texto)), texto).toBe(false);
+  });
+  it("ni un pasaje, ni un subtítulo, ni un párrafo con referencias", () => {
+    expect(esSeparadorEscena({ ...parrafo("*"), tipo: "pasaje" })).toBe(false);
+    expect(esSeparadorEscena({ ...parrafo("*"), tipo: "subtitulo" })).toBe(false);
+    expect(esSeparadorEscena({ ...parrafo("*"), referencias: [{ raw: "Ef 1,1", libro_id: "ef", episodio_id: null }] })).toBe(false);
   });
 });
 

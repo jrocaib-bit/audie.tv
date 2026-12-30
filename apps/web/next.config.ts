@@ -32,7 +32,15 @@ const nextConfig: NextConfig = {
     ],
   },
   // El texto de Torres Amat (dominio público) se lee del disco en la ruta de la API. Sin esto, el despliegue no lo lleva.
-  outputFileTracingIncludes: { "/api/texto/**": ["../../content/texto/torres-amat/**/*"] },
+  // Las rutas de capítulos y de lecturas del día leen además las referencias de content/lecturas.
+  outputFileTracingIncludes: {
+    "/api/texto/**": ["../../content/texto/torres-amat/**/*"],
+    "/api/biblia/**": ["../../content/texto/torres-amat/**/*", "../../content/lecturas/*.json"],
+    "/api/lecturas": ["../../content/texto/torres-amat/**/*", "../../content/lecturas/*.json"],
+    // La portada enseña el Evangelio del día y la página de lecturas necesita el rango de fechas.
+    "/[lang]": ["../../content/lecturas/*.json"],
+    "/[lang]/lecturas": ["../../content/lecturas/*.json"],
+  },
   devIndicators: false,
   allowedDevOrigins: ["127.0.0.1"],
   transpilePackages: ["@audite/domain", "@audite/content"],

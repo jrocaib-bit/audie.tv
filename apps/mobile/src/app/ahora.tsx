@@ -340,7 +340,7 @@ function useTextoEpisodio(id: string | null, idioma: "es" | "en"): { carga: Carg
     void (async () => {
       const sesion = await supabaseApp()?.auth.getSession();
       const token = sesion?.data.session?.access_token ?? null;
-      const base = process.env.EXPO_PUBLIC_CONTENT_BASE ?? "http://127.0.0.1:43123";
+      const base = baseDeContenido();
       const resultado = await cargarTexto({ base, id, idioma, token });
       if (vivo) setCarga(resultado);
     })().catch(() => {

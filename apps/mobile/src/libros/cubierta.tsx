@@ -3,7 +3,7 @@ import { Text, View } from "react-native";
 import { LETRA } from "./estilos";
 
 const TONOS = ["#3C2A1E", "#243028", "#4A3424", "#2A241C", "#3A2C22", "#1E2A32"];
-const ROMANOS = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII"];
+const ROMANOS = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII", "XVIII", "XIX", "XX"];
 
 /** Cubierta tipográfica: número de volumen y título. Sin ilustraciones. */
 export const Cubierta = memo(function Cubierta({ volumen, titulo, ancho = 120 }: { volumen: number; titulo: string; ancho?: number }) {

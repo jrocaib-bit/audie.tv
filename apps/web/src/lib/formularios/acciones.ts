@@ -4,6 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { headers } from "next/headers";
 import { avisoBloqueo, decisionEnvio, enviarCorreo } from "@audite/emails";
 import { esquemaLanzamiento, esquemaLista, esquemaSoporte, textoErrorLista, textoErrorSoporte } from "./esquemas";
+import { listaDeParametro } from "./lista-confirmada";
 import { POLITICA_VERSION, MENSAJE_BAJA_ERROR, MENSAJE_CONTACTO_OK, MENSAJE_CONTACTO_RED, MENSAJE_RED, correoNormalizado, crearToken, debeEnviarCorreo, esTokenUuid, filtrosLimite, firmarMarca, hashSecreto, mensajeLista, puedeContarLimite, resolverBaja, type ListaCorreo } from "./logica";
 
 export async function marcaFormulario(): Promise<string> {
@@ -176,15 +177,21 @@ export async function enviarLanzamiento(datos: FormData) {
   return altaLista(datos, "lanzamiento_app");
 }
 
-export async function confirmarLista(token: string): Promise<"ok" | "caducado"> {
+export type ListaConfirmada = { estado: "ok"; lista: ListaCorreo } | { estado: "caducado"; lista: null };
+
+const CADUCADO: ListaConfirmada = { estado: "caducado", lista: null };
+
+/** Devuelve también qué lista se confirmó, para medir `signup_confirmed` con su `form_id`. */
+export async function confirmarLista(token: string): Promise<ListaConfirmada> {
   const sal = process.env.IP_HASH_SALT?.trim() || "sin-sal";
   const cliente = admin();
-  if (!cliente || !token) return "caducado";
+  if (!cliente || !token) return CADUCADO;
   const hash = hashSecreto(token, sal);
-  const { data } = await cliente.from("suscripciones_correo").select("id, estado, expira").eq("token_hash", hash).maybeSingle();
-  if (!data) return "caducado";
-  if (data.estado === "confirmada") return "ok";
-  if (Date.parse(data.expira) < Date.now()) return "caducado";
+  const { data } = await cliente.from("suscripciones_correo").select("id, estado, expira, lista").eq("token_hash", hash).maybeSingle();
+  if (!data) return CADUCADO;
+  const lista = listaDeParametro(data.lista) ?? "boletin";
+  if (data.estado === "confirmada") return { estado: "ok", lista };
+  if (Date.parse(data.expira) < Date.now()) return CADUCADO;
   const ip = await ipHash();
   await cliente.from("suscripciones_correo").update({
     estado: "confirmada",
@@ -195,7 +202,7 @@ export async function confirmarLista(token: string): Promise<"ok" | "caducado"> 
   }).eq("id", data.id);
   const { data: fila } = await cliente.from("suscripciones_correo").select("email").eq("id", data.id).maybeSingle();
   if (fila?.email) await enviar("bienvenida_lista", fila.email, { token, correo: fila.email });
-  return "ok";
+  return { estado: "ok", lista };
 }
 
 export async function bajaLista(token: string): Promise<"ok" | "invalido" | "error"> {

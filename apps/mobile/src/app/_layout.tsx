@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { pendienteListo } from "../acceso";
 import { Platform, View } from "react-native";
 import { fuenteGazpacho } from "../gazpacho";
+import { useSesionDeLecturas } from "../lecturas/useLecturas";
 import { MobileProvider } from "../state";
 import { textoErrorAudio, tx } from "../textos";
 import { MiniPlayer } from "../ui/MiniPlayer";
@@ -26,6 +27,7 @@ function Shell() {
   const t = tx(lang);
   const path = usePathname();
   const router = useRouter();
+  useSesionDeLecturas(lang);
   const cargado = useEpisodioCargado();
   const reproducir = useReproducir();
   const cola = useCola();
@@ -47,11 +49,11 @@ function Shell() {
     if (!listoPendiente) return;
     library.setPendiente(null);
     if (path === "/cuenta") router.back();
-    const espera = setTimeout(() => {
-      library.playEpisode(listoPendiente);
+    // Sin limpieza: vaciar el pendiente repite este efecto, y cancelar aquí el temporizador dejaba el episodio sin arrancar.
+    setTimeout(() => {
+      library.playEpisode(listoPendiente, { segundo: library.pendienteEn });
       router.navigate("/ahora");
     }, 150);
-    return () => clearTimeout(espera);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listoPendiente]);
 
@@ -97,6 +99,7 @@ function Shell() {
         <Stack.Screen name="notas" options={cabecera} />
         <Stack.Screen name="referencias" options={cabecera} />
         <Stack.Screen name="leer" options={cabecera} />
+        <Stack.Screen name="lecturas" options={cabecera} />
         <Stack.Screen name="creditos" options={cabecera} />
         <Stack.Screen name="reto/[id]" options={cabecera} />
         <Stack.Screen name="biblia" options={cabecera} />

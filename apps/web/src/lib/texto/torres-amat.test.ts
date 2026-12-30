@@ -69,6 +69,78 @@ describe("texto de Torres Amat versionado", () => {
   });
 });
 
+describe("episodios completados por numeración", () => {
+  const versiculos = (id: string) => (JSON.parse(readFileSync(path.join(carpeta, `${id}.json`), "utf8")) as { versiculos: { ref: string; texto: string }[] }).versiculos;
+
+  it.each([
+    ["jl-01", 73, "1,1", "4,21"],
+    ["mal-01", 55, "1,1", "3,24"],
+    ["dn-04", 59, "5,1", "6,28"],
+    ["cant-01", 60, "1,2", "4,16"],
+    ["miq-01", 55, "1,1", "5,1"],
+    ["ecl-01", 83, "1,1", "5,1"],
+    ["ecl-03", 63, "9,1", "12,15"],
+    ["ez-08", 58, "19,1", "20,44"],
+  ])("%s está entero", (id, total, desde, hasta) => {
+    const lista = versiculos(id);
+    expect([lista.length, lista[0]?.ref, lista.at(-1)?.ref]).toEqual([total, desde, hasta]);
+  });
+
+  it.each([
+    ["ex-18", 79, "39,1", "40,36"],
+    ["1re-07", 57, "9,1", "10,29"],
+    ["tob-04", 46, "9,1", "11,21"],
+    ["jdt-03", 59, "7,1", "8,34"],
+    ["jdt-04", 60, "9,1", "11,21"],
+    ["jdt-05", 51, "12,1", "13,31"],
+    ["jdt-06", 64, "14,1", "16,31"],
+    ["est-03", 54, "5,1", "7,10"],
+  ])("%s está entero, sin saltos y sin tiempos", (id, total, desde, hasta) => {
+    const lista = versiculos(id);
+    expect([lista.length, lista[0]?.ref, lista.at(-1)?.ref]).toEqual([total, desde, hasta]);
+    // Los números con letra son la adición griega de Ester y tienen su propia prueba.
+    const refs = lista.map((item) => item.ref).filter((ref) => !/[a-z]$/.test(ref));
+    const numeros = refs.map((ref) => ref.split(",").map(Number) as [number, number]);
+    numeros.slice(1).forEach(([cap, v], i) => {
+      const [antesCap, antesV] = numeros[i]!;
+      expect(cap === antesCap ? v === antesV + 1 : cap === antesCap + 1 && v === 1, refs[i + 1]).toBe(true);
+    });
+    expect(cobertura.episodios[id]).toEqual({ estado: "texto", versiculos: total, mapeo: "capitulos" });
+    expect(lista.some((item) => /omitido/i.test(item.texto))).toBe(false);
+  });
+
+  it.each([
+    ["est-02", "4,8", "4,9", "abc", "Y enviole a decir", "líbranos de la muerte."],
+    ["est-03", "5,2", "5,3", "abcdefghijklmnop", "Al tercer día dejó Ester", "consolaban a Ester."],
+  ])("%s lleva la adición griega de Ester entre %s y %s", (id, antes, despues, letras, empieza, acaba) => {
+    const lista = versiculos(id);
+    const refs = lista.map((item) => item.ref);
+    const desde = refs.indexOf(antes);
+    expect(refs.slice(desde, refs.indexOf(despues) + 1)).toEqual([antes, ...[...letras].map((letra) => `${antes}${letra}`), despues]);
+    const griego = lista.slice(desde + 1, desde + 1 + letras.length);
+    expect(griego[0]?.texto.startsWith(empieza)).toBe(true);
+    expect(griego.at(-1)?.texto.endsWith(acaba)).toBe(true);
+    // Sin los avisos que la edición intercala, sin llamadas de nota y con el nombre propio en mayúscula.
+    expect(griego.some((item) => /hallé|\*|\baman\b/.test(item.texto))).toBe(false);
+  });
+
+  it.each([["miq-01", "miq-02"], ["ecl-01", "ecl-02"], ["ez-08", "ez-09"]])("%s y %s no repiten ni saltan versículos", (uno, otro) => {
+    const refs = [...versiculos(uno), ...versiculos(otro)].map((item) => item.ref);
+    expect(new Set(refs).size).toBe(refs.length);
+    const numeros = refs.map((ref) => ref.split(",").map(Number) as [number, number]);
+    numeros.slice(1).forEach(([cap, v], i) => {
+      const [antesCap, antesV] = numeros[i]!;
+      expect(cap === antesCap ? v === antesV + 1 : cap === antesCap + 1 && v === 1, refs[i + 1]).toBe(true);
+    });
+  });
+
+  it("el salmo 42 empieza por el salmo 42 y no por el 41", () => {
+    const primero = versiculos("sal-007")[0];
+    expect(primero?.texto).toContain("sediento ciervo");
+    expect(primero?.texto).not.toContain("Bienaventurado");
+  });
+});
+
 describe("fuente configurable del texto", () => {
   const previo = { fuente: process.env.TEXTO_FUENTE, ruta: process.env.AUDITE_TEXTO_RUTA };
   afterEach(() => {
@@ -88,7 +160,7 @@ describe("fuente configurable del texto", () => {
     const id = ficheros[0]!.replace(/\.json$/, "");
     const lectura = await leerTexto("es", id);
     expect(lectura.estado).toBe("ok");
-    expect((await leerTexto("es", "cant-01")).estado).toBe("sin-texto");
+    expect((await leerTexto("es", "gn-99")).estado).toBe("sin-texto");
   });
 
   it("TEXTO_FUENTE=ninguna no lee nada del repositorio", async () => {

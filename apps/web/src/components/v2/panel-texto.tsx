@@ -3,19 +3,13 @@
 import {
   avisoFuente,
   marcaCapitulo,
-  CLAVE_TEXTO_MODO,
-  CLAVE_TEXTO_TAMANO,
   PALETA_TEXTO,
   PAUSA_DESPLAZAMIENTO_MS,
   TAMANOS_TEXTO,
-  TAMANO_INICIAL,
   estadoDeRespuesta,
   estaSincronizado,
-  leerModo,
-  leerTamano,
   leerTextoEpisodio,
   marcasDeTiempo,
-  pasoTamano,
   textosPanel,
   versiculoActual,
   type EstadoTexto,
@@ -25,57 +19,16 @@ import {
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { destinoSiFalla } from "@/lib/audio-acceso";
-import { supabaseWeb } from "@/lib/auth-web";
-import { mockDeBusqueda } from "@/lib/texto/simulacion";
+import { pedirTexto } from "@/lib/texto/pedir";
+import { usePreferenciasTexto } from "@/lib/texto/preferencias";
 
 type Textos = ReturnType<typeof textosPanel>;
 
 const FOCO = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C9A96E]";
 const TECLAS_SCROLL = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
 
-function leerPreferencia(clave: string): string | null {
-  try {
-    return localStorage.getItem(clave);
-  } catch {
-    return null;
-  }
-}
-
-function guardarPreferencia(clave: string, valor: string) {
-  try {
-    localStorage.setItem(clave, valor);
-  } catch {
-    /* Sin almacenamiento, la preferencia dura la sesión. */
-  }
-}
-
 function sistemaReduce(): boolean {
   return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
-function usePreferencias() {
-  const [tamano, setTamano] = useState(TAMANO_INICIAL);
-  const [modo, setModo] = useState<ModoTexto>("noche");
-  useEffect(() => {
-    // Se leen tras montar para que el HTML del servidor y el del cliente coincidan.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setTamano(leerTamano(leerPreferencia(CLAVE_TEXTO_TAMANO)));
-    setModo(leerModo(leerPreferencia(CLAVE_TEXTO_MODO)));
-  }, []);
-  return {
-    tamano,
-    modo,
-    cambiarTamano(delta: -1 | 1) {
-      const siguiente = pasoTamano(tamano, delta);
-      setTamano(siguiente);
-      guardarPreferencia(CLAVE_TEXTO_TAMANO, String(siguiente));
-    },
-    alternarModo() {
-      const siguiente: ModoTexto = modo === "noche" ? "dia" : "noche";
-      setModo(siguiente);
-      guardarPreferencia(CLAVE_TEXTO_MODO, siguiente);
-    },
-  };
 }
 
 type Carga = { tipo: Exclude<EstadoTexto, "listo"> } | { tipo: "listo"; texto: TextoEpisodio };
@@ -103,26 +56,14 @@ export function PanelTexto({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setCarga({ tipo: "cargando" });
     (async () => {
-      const headers = new Headers();
-      const sesion = await supabaseWeb()?.auth.getSession();
-      const token = sesion?.data.session?.access_token;
-      if (token) headers.set("Authorization", `Bearer ${token}`);
-      const mock = mockDeBusqueda(window.location.search, process.env.NODE_ENV);
-      if (mock) headers.set("x-texto-mock", mock);
-      const respuesta = await fetch(`/api/texto/${encodeURIComponent(episodioId)}?lang=${idioma}`, { headers, cache: "no-store" });
+      const { estado, cuerpo } = await pedirTexto(`/api/texto/${encodeURIComponent(episodioId)}?lang=${idioma}`);
       if (!vivo) return;
-      if (!respuesta.ok) {
-        let error: unknown;
-        try {
-          error = ((await respuesta.json()) as { error?: unknown }).error;
-        } catch {
-          error = undefined;
-        }
-        if (vivo) setCarga({ tipo: estadoDeRespuesta(respuesta.status, error) });
+      if (estado !== 200) {
+        setCarga({ tipo: estadoDeRespuesta(estado, (cuerpo as { error?: unknown } | null)?.error) });
         return;
       }
-      const texto = leerTextoEpisodio(await respuesta.json());
-      if (vivo) setCarga(texto ? { tipo: "listo", texto } : { tipo: "error" });
+      const texto = leerTextoEpisodio(cuerpo);
+      setCarga(texto ? { tipo: "listo", texto } : { tipo: "error" });
     })().catch(() => {
       if (vivo) setCarga({ tipo: "error" });
     });
@@ -162,7 +103,7 @@ export function PanelTextoVista({
 }) {
   const tx = textosPanel(uiLocale);
   const lang = uiLocale === "en" ? "en" : "es";
-  const { tamano, modo, cambiarTamano, alternarModo } = usePreferencias();
+  const { tamano, modo, cambiarTamano, alternarModo } = usePreferenciasTexto();
   const paleta = PALETA_TEXTO[modo];
   const listo = carga.tipo === "listo";
   return (
