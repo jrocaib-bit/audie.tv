@@ -2,7 +2,7 @@
 
 Este repositorio (`jrocaib-bit/audie.tv`) es la casa del código. El proyecto de Supabase dedicado a Audite ya está creado. Este árbol no se conecta a él: no aplica migraciones, no guarda claves y no despliega.
 
-La web no cobra. La app tiene StoreKit detrás de `PURCHASES_ENABLED`, apagado. La tabla `subscription_status` sigue siendo un estado (`none`, `pending`, `active`, `inactive`).
+La web no cobra. La app vende con StoreKit 2 (`PURCHASES_ENABLED`, encendido) y el servidor verifica cada compra: ver [COMPRAS.md](COMPRAS.md). El estado vive en `subscription_status` (`none`, `pending`, `active`, `inactive`), con su caducidad.
 
 ## GitHub
 
@@ -22,7 +22,7 @@ Proyecto nuevo, solo de Audite:
 
 Ya aplicadas en producción: `20261109120000_listening.sql`, `20261109183000_notas_favoritos.sql`, `20261109190000_salas.sql`, `20261110120000_auth_cuenta.sql`, `20261110130000_endurecer.sql`, `20261110220000_analytics.sql`, `20261110221000_delete_my_account.sql` y `20261110222000_email_preferencias.sql`.
 
-Escrita y sin aplicar: `20261110223000_drop_delete_own_account.sql`.
+Escritas y sin aplicar: `20261110223000_drop_delete_own_account.sql` y `20261230140000_suscripciones_apple.sql`. Esta última va antes de desplegar el código que la lee.
 
 Cuando se decida aplicar una migración nueva, y no antes:
 
