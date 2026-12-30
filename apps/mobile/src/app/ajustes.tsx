@@ -2,10 +2,11 @@ import { IDIOMAS, esIdiomaAudio, esIdiomaInterfaz, idiomaAudioActivo, idiomaInte
 import * as Linking from "expo-linking";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { Alert, ScrollView, Text, View } from "react-native";
 import { cerrarApp } from "../auth";
-import { restaurarNativo } from "../compras/storekit";
-import { URL_CONDICIONES, URL_PRIVACIDAD, restaurarCompras } from "../compras/tienda";
+import { restaurarCompras } from "../compras/storekit";
+import { textoDeRestauracion } from "../compras/textos";
+import { urlCondiciones, urlPrivacidad } from "../compras/tienda";
 import { guardarRecordatorio, leerPlan } from "../recordatorio";
 import { HORAS_RECORDATORIO, horaTexto, planDiario } from "../recordatorio-plan";
 import { fonts } from "../theme";
@@ -144,9 +145,9 @@ export default function Ajustes() {
 
         <Grupo c={c} titulo={t.legal}>
           <Fila c={c} icono="info" titulo={t.creditos} onPress={() => router.push("/creditos")} />
-          <Fila c={c} icono="info" titulo={t.privacidad} onPress={() => void Linking.openURL(URL_PRIVACIDAD)} />
-          <Fila c={c} icono="info" titulo={t.terminos} onPress={() => void Linking.openURL(URL_CONDICIONES)} />
-          <Fila c={c} icono="estrella" titulo={t.restaurar} onPress={() => void restaurarCompras({ restaurar: restaurarNativo }, Date.now(), undefined, sesion?.userId ?? null)} />
+          <Fila c={c} icono="info" titulo={t.privacidad} onPress={() => void Linking.openURL(urlPrivacidad(lang))} />
+          <Fila c={c} icono="info" titulo={t.terminos} onPress={() => void Linking.openURL(urlCondiciones(lang))} />
+          <Fila c={c} icono="estrella" titulo={t.restaurar} onPress={() => void restaurarCompras().then((resultado) => Alert.alert(textoDeRestauracion(resultado, lang)))} />
           <Fila c={c} icono="ayuda" titulo={t.ayuda} valor="soporte@audite.tv" onPress={() => void Linking.openURL("mailto:soporte@audite.tv")} ultima />
         </Grupo>
 

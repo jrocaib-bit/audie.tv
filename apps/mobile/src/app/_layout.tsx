@@ -4,6 +4,7 @@ import { Stack, usePathname, useRouter } from "expo-router";
 import { useEffect } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { pendienteListo } from "../acceso";
+import { EscuchaCompras } from "../compras/EscuchaCompras";
 import { Platform, View } from "react-native";
 import { fuenteGazpacho } from "../gazpacho";
 import { useSesionDeLecturas } from "../lecturas/useLecturas";
@@ -132,6 +133,7 @@ export default function Layout() {
   return (
     <MobileProvider>
       <AuthEnlace />
+      <EscuchaCompras />
       <Shell />
     </MobileProvider>
   );

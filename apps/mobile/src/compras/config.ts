@@ -16,5 +16,5 @@ export const PRODUCTOS = {
 
 export const IDS_APPLE = [PRODUCTOS.mensual.apple, PRODUCTOS.anual.apple] as const;
 
-/** Apagado: el paywall se muestra y requestPurchase no se llama. */
-export const PURCHASES_ENABLED = false;
+/** Apagado: el paywall se muestra y requestPurchase no se llama. Encendido hace falta /api/compras en el servidor. */
+export const PURCHASES_ENABLED = true;

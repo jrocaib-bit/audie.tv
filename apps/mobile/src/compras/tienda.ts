@@ -1,5 +1,5 @@
 import { PRECIO } from "@audite/domain";
-import { IDS_APPLE, PRODUCTOS } from "./config";
+import { PRODUCTOS } from "./config";
 
 export type Plan = "mensual" | "anual";
 
@@ -7,15 +7,6 @@ export type OfertaStore = {
   id: string;
   displayPrice: string;
   prueba: { modo: string; unidad: string; valor: number } | null;
-};
-
-export type Transaccion = {
-  productId: string;
-  estado: "purchased" | "pending" | "unknown";
-  expira: number | null;
-  revocada: boolean;
-  /** appAccountToken: el uuid de Supabase de quien compró. */
-  cuenta: string | null;
 };
 
 export type LineaPrecio = {
@@ -64,18 +55,31 @@ export function lineasDePaywall(opciones: {
   });
 }
 
-export const URL_CONDICIONES = "https://audite.tv/es/condiciones";
-export const URL_PRIVACIDAD = "https://audite.tv/es/privacidad";
+/** Con los precios de la tienda sin cargar no se vende: no se sabría qué se está aceptando. */
+export function puedeComprar(linea: LineaPrecio | undefined): boolean {
+  return Boolean(linea?.precio.trim());
+}
 
-/** Letra que Apple pide junto al precio: periodo, renovación y dónde se cancela. */
-export function textoRenovacion(lang: "es" | "en", plan: Plan, precio: string): string {
-  const limpio = precio.trim() || (plan === "anual" ? PRECIO.anio : PRECIO.mes);
+/** Las dos páginas existen en /es y /en. */
+export function urlCondiciones(lang: "es" | "en"): string {
+  return `https://audite.tv/${lang}/condiciones`;
+}
+
+export function urlPrivacidad(lang: "es" | "en"): string {
+  return `https://audite.tv/${lang}/privacidad`;
+}
+
+/** Letra que Apple pide junto al precio: prueba, precio, periodo, renovación y dónde se cancela. Vacía sin precio. */
+export function textoRenovacion(lang: "es" | "en", linea: Pick<LineaPrecio, "plan" | "precio" | "pruebaDias">): string {
+  const precio = linea.precio.trim();
+  if (!precio) return "";
+  const dias = linea.pruebaDias;
   if (lang === "en") {
-    const periodo = plan === "anual" ? "year" : "month";
-    return `${limpio} per ${periodo}. Renews unless you cancel at least 24 hours before the period ends. Manage in Settings.`;
+    const importe = `${precio} per ${linea.plan === "anual" ? "year" : "month"}`;
+    return `${dias ? `${dias} days free, then ${importe}` : importe}. Charged to your Apple ID. Renews automatically unless you cancel at least 24 hours before the period ends. Manage or cancel in Settings.`;
   }
-  const periodo = plan === "anual" ? "año" : "mes";
-  return `${limpio} al ${periodo}. Se renueva salvo que canceles al menos 24 h antes. Gestión en Ajustes.`;
+  const importe = `${precio} al ${linea.plan === "anual" ? "año" : "mes"}`;
+  return `${dias ? `${dias} días gratis y después ${importe}` : importe}. Se cobra en tu Apple ID. Se renueva automáticamente salvo que canceles al menos 24 h antes de que acabe el periodo. Se gestiona y se cancela en Ajustes.`;
 }
 
 export const TIENDA_DEMO: OfertaStore[] = [
@@ -91,28 +95,6 @@ export async function pedirCompra(
   if (!activo) return "omitida";
   await tienda.requestPurchase(id);
   return "pedida";
-}
-
-/**
- * Derecho de la cuenta que ha iniciado sesión, leído de StoreKit.
- * TODO: validar el recibo en Supabase antes de fiarse de esta concesión local.
- * TODO: sincronizar el resultado con public.subscription_status.
- */
-export function derechoLocal(transacciones: readonly Transaccion[], ahora: number, ids: readonly string[] = IDS_APPLE, userId: string | null = null): { activo: boolean; producto: string | null } {
-  if (!userId) return { activo: false, producto: null };
-  const vivas = transacciones.filter((item) => ids.includes(item.productId) && item.cuenta === userId && item.estado === "purchased" && !item.revocada && item.expira != null && item.expira > ahora);
-  const mejor = [...vivas].sort((a, b) => (b.expira ?? 0) - (a.expira ?? 0))[0];
-  return mejor ? { activo: true, producto: mejor.productId } : { activo: false, producto: null };
-}
-
-export async function restaurarCompras(
-  tienda: { restaurar: () => Promise<Transaccion[]> },
-  ahora: number,
-  ids: readonly string[] = IDS_APPLE,
-  userId: string | null = null,
-): Promise<{ transacciones: Transaccion[]; derecho: { activo: boolean; producto: string | null } }> {
-  const transacciones = await tienda.restaurar();
-  return { transacciones, derecho: derechoLocal(transacciones, ahora, ids, userId) };
 }
 
 function numeroDePrecio(precio: string): number | null {

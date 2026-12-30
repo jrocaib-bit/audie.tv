@@ -1,6 +1,19 @@
-import { fetchProducts, finishTransaction, getAvailablePurchases, initConnection, requestPurchase, type ProductSubscriptionIOS, type Purchase } from "expo-iap";
+import {
+  fetchProducts,
+  finishTransaction,
+  getAvailablePurchases,
+  initConnection,
+  isEligibleForIntroOfferIOS,
+  purchaseErrorListener,
+  purchaseUpdatedListener,
+  requestPurchase,
+  restorePurchases,
+  type ProductSubscriptionIOS,
+  type Purchase,
+} from "expo-iap";
 import { PURCHASES_ENABLED } from "./config";
-import type { OfertaStore, Transaccion } from "./tienda";
+import type { Transaccion } from "./proceso";
+import type { OfertaStore } from "./tienda";
 
 function pruebaDe(producto: ProductSubscriptionIOS): OfertaStore["prueba"] {
   const oferta = producto.subscriptionOffers?.find((item) => item.type === "introductory" && item.paymentMode === "free-trial");
@@ -17,46 +30,74 @@ function pruebaDe(producto: ProductSubscriptionIOS): OfertaStore["prueba"] {
 }
 
 function transaccionDe(compra: Purchase): Transaccion {
-  const expira = "expirationDateIOS" in compra ? compra.expirationDateIOS ?? null : null;
-  const revocada = "revocationDateIOS" in compra ? Boolean(compra.revocationDateIOS) : false;
-  const cuenta = "appAccountToken" in compra && typeof compra.appAccountToken === "string" ? compra.appAccountToken : null;
+  const entorno = "environmentIOS" in compra ? compra.environmentIOS : null;
   return {
     productId: compra.productId,
-    estado: compra.purchaseState === "purchased" ? "purchased" : compra.purchaseState === "pending" ? "pending" : "unknown",
-    expira,
-    revocada,
-    cuenta,
+    transactionId: ("transactionId" in compra ? compra.transactionId : null) ?? compra.id,
+    // En iOS, `purchaseToken` es el JWS de StoreKit 2.
+    jws: compra.purchaseToken ?? null,
+    entorno: entorno === "Production" || entorno === "Sandbox" ? entorno : null,
+    pendiente: compra.purchaseState === "pending",
+    finalizar: () => finishTransaction({ purchase: compra, isConsumable: false }),
   };
+}
+
+/** Apple da una sola prueba por grupo. A quien ya la gastó no se le promete otra. Si no se sabe, decide la hoja de Apple. */
+async function pruebaDisponible(producto: ProductSubscriptionIOS): Promise<boolean> {
+  if (!producto.subscriptionGroupIdIOS) return true;
+  return isEligibleForIntroOfferIOS(producto.subscriptionGroupIdIOS).catch(() => true);
 }
 
 export async function leerTienda(skus: readonly string[]): Promise<OfertaStore[] | null> {
   await initConnection();
   const productos = await fetchProducts({ skus: [...skus], type: "subs" });
   if (!productos) return null;
-  return productos.flatMap((producto) => {
-    if (producto.platform !== "ios" || producto.type !== "subs") return [];
-    return [{ id: producto.id, displayPrice: producto.displayPrice, prueba: pruebaDe(producto) }];
-  });
+  const ofertas: OfertaStore[] = [];
+  for (const producto of productos) {
+    if (producto.platform !== "ios" || producto.type !== "subs") continue;
+    const prueba = pruebaDe(producto);
+    ofertas.push({ id: producto.id, displayPrice: producto.displayPrice, prueba: prueba && (await pruebaDisponible(producto)) ? prueba : null });
+  }
+  return ofertas;
 }
 
-export async function comprar(id: string, userId: string): Promise<void> {
-  if (!PURCHASES_ENABLED || !userId) return;
+/**
+ * Abre la hoja de compra. Devuelve lo comprado sin darlo por terminado: eso va después de verificarlo en el servidor.
+ * El listener entrega la misma transacción.
+ */
+export async function comprar(id: string, userId: string): Promise<Transaccion[]> {
+  if (!PURCHASES_ENABLED || !userId) return [];
   await initConnection();
-  await requestPurchase({
+  const compra = await requestPurchase({
     request: {
       apple: { sku: id, appAccountToken: userId },
       google: { skus: [id], obfuscatedAccountId: userId },
     },
     type: "subs",
   });
-  const compras = await getAvailablePurchases({ onlyIncludeActiveItemsIOS: true });
-  for (const compra of compras) {
-    if (compra.productId === id) await finishTransaction({ purchase: compra, isConsumable: false });
-  }
+  if (!compra) return [];
+  return (Array.isArray(compra) ? compra : [compra]).map(transaccionDe);
 }
 
+export async function comprasActivas(): Promise<Transaccion[]> {
+  await initConnection();
+  return (await getAvailablePurchases({ onlyIncludeActiveItemsIOS: true })).map(transaccionDe);
+}
+
+/** Sincroniza con el App Store, que puede pedir la contraseña, y lee las suscripciones activas. */
 export async function restaurar(): Promise<Transaccion[]> {
   await initConnection();
-  const compras = await getAvailablePurchases({ onlyIncludeActiveItemsIOS: true });
-  return compras.map(transaccionDe);
+  await restorePurchases();
+  return comprasActivas();
+}
+
+/** Compras, renovaciones y transacciones sin terminar. Hay que suscribirse antes de conectar para no perder las del arranque. */
+export function escuchar(alComprar: (compra: Transaccion) => void, alFallar: (error: unknown) => void): () => void {
+  const compras = purchaseUpdatedListener((compra) => alComprar(transaccionDe(compra)));
+  const errores = purchaseErrorListener(alFallar);
+  void initConnection().catch(() => undefined);
+  return () => {
+    compras.remove();
+    errores.remove();
+  };
 }
