@@ -138,7 +138,7 @@ describe("ruta de La sala", () => {
     expect(sinFicha.acceso).toBe("premium");
     expect(sinFicha).not.toHaveProperty("comparativa");
     expect(sinFicha.pasos.every((p: { radio?: number }) => typeof p.radio === "number" && p.radio >= 0.14 && p.radio <= 0.36)).toBe(true);
-    expect(doble.lecturas.every((l) => l.endsWith(":subscription_status:status"))).toBe(true);
+    expect(doble.lecturas.every((l) => l.endsWith(":subscription_status:status, expires_at, revoked_at"))).toBe(true);
   });
 
   it("404 con id desconocido y 503 si faltan claves públicas con token", async () => {

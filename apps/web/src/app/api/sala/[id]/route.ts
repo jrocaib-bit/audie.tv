@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { esPremium } from "@/lib/es-premium";
+import { COLUMNAS_PREMIUM, esPremium, type EstadoSuscripcion } from "@/lib/es-premium";
 import { adelantoSala, resolverRecorrido } from "@/lib/sala-recorridos";
 import { reportajePremium } from "@/lib/sala-reportaje";
 import { esObraSalaAbierta } from "@/lib/sala-abiertas";
@@ -58,17 +58,17 @@ export async function GET(request: Request, contexto: { params: Promise<{ id: st
   }
   if (!userId) return adelanto("sin-sesion");
 
-  // Misma lectura que la ruta de audio (service role, SOLO `select status` de la fila del propio usuario).
+  // Misma lectura que la ruta de audio (service role, SOLO estado y vigencia de la fila del propio usuario).
   // Sin clave de servicio o ante cualquier error: sin estado → no premium.
-  let status: string | null = null;
+  let estado: EstadoSuscripcion | null = null;
   const servicio = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ?? "";
   if (servicio) {
     try {
-      const fila = await createClient(url, servicio, opciones).from("subscription_status").select("status").eq("user_id", userId).maybeSingle();
-      status = typeof fila.data?.status === "string" ? fila.data.status : null;
+      const fila = await createClient(url, servicio, opciones).from("subscription_status").select(COLUMNAS_PREMIUM).eq("user_id", userId).maybeSingle();
+      estado = fila.error ? null : (fila.data as EstadoSuscripcion | null);
     } catch {
-      status = null;
+      estado = null;
     }
   }
-  return esPremium({ status }) ? completo() : adelanto("gratuito");
+  return esPremium(estado) ? completo() : adelanto("gratuito");
 }

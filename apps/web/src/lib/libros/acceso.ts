@@ -7,7 +7,7 @@
  */
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { mockValido, vistaDeMock, type MockLibros, type VistaLector } from "@audite/domain";
-import { esPremium } from "@/lib/es-premium";
+import { COLUMNAS_PREMIUM, esPremium, type EstadoSuscripcion } from "@/lib/es-premium";
 
 export type Lector = { vista: VistaLector; userId: string | null };
 
@@ -51,9 +51,9 @@ export async function resolverLector(request: Request): Promise<Lector> {
     const user = sesion.data.user;
     if (sesion.error || !user) return { vista: "sin-sesion", userId: null };
     try {
-      const fila = await cliente.from("subscription_status").select("status").eq("user_id", user.id).maybeSingle();
+      const fila = await cliente.from("subscription_status").select(COLUMNAS_PREMIUM).eq("user_id", user.id).maybeSingle();
       if (fila.error) return { vista: "gratuito", userId: user.id };
-      return { vista: esPremium(fila.data as { status?: string | null } | null) ? "premium" : "gratuito", userId: user.id };
+      return { vista: esPremium(fila.data as EstadoSuscripcion | null) ? "premium" : "gratuito", userId: user.id };
     } catch {
       return { vista: "gratuito", userId: user.id };
     }
