@@ -75,8 +75,8 @@ export function Deslizable({ c, etiqueta, onQuitar, onArrastre, separacion = 0, 
   };
 
   // Las refs se leen cuando llega el toque, no al pintar.
+  // eslint-disable-next-line react-hooks/refs
   const [pan] = useState(() =>
-    // eslint-disable-next-line react-hooks/refs
     PanResponder.create({
       onMoveShouldSetPanResponder: (_e, g) => !estado.current.saliendo && esDeslizarHorizontal(g.dx, g.dy),
       // Con el arrastre en marcha, el scroll de la lista no se lo queda.

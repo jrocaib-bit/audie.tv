@@ -786,9 +786,12 @@ export default function LaSala() {
           }]}
           testID="sala-invitacion"
         >
+          {/* Los textos dejan pasar el dedo: en pantallas pequeñas la invitación ocupa casi todo y hay que poder desplazar. */}
+          <View pointerEvents="none" style={{ gap: 8 }}>
           <Text style={{ color: c.ink, fontFamily: fonts.serif, fontSize: 16, lineHeight: 20 }}>{copySala.lede}</Text>
           <Text style={{ color: "rgba(244,236,226,0.9)", fontFamily: fonts.sans, fontSize: 13, lineHeight: 18 }}>{copySala.cuerpo}</Text>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          </View>
+          <View pointerEvents="box-none" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
             {OBRAS_SALA_ABIERTAS.map((id) => (
               <Pulsable
                 key={id}
@@ -810,7 +813,7 @@ export default function LaSala() {
               </Pulsable>
             ))}
           </View>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          <View pointerEvents="box-none" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
             <Pulsable onPress={() => router.push("/cuenta")} label={t.salaCrearCuenta} haptica escala={0.94}
               style={{ minHeight: 36, paddingHorizontal: 14, borderRadius: 999, backgroundColor: c.accent, justifyContent: "center" }}>
               <Text style={{ color: c.accentInk, fontFamily: fonts.medium, fontSize: 13, fontWeight: "600" }}>{t.salaCrearCuenta}</Text>
