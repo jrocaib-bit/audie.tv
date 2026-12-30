@@ -1,8 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { PRODUCTOS, PURCHASES_ENABLED } from "./config";
-import { ahorroAnual, TIENDA_DEMO, URL_CONDICIONES, URL_PRIVACIDAD, derechoLocal, lineasDePaywall, pedirCompra, restaurarCompras, textoRenovacion, type Transaccion } from "./tienda";
-
-const ahora = Date.parse("2026-11-10T12:00:00Z");
+import { ahorroAnual, TIENDA_DEMO, lineasDePaywall, pedirCompra, puedeComprar, textoRenovacion, urlCondiciones, urlPrivacidad } from "./tienda";
 
 describe("paywall de StoreKit", () => {
   it("lee el precio localizado y la semana gratis de la tienda", () => {
@@ -29,39 +27,40 @@ describe("paywall de StoreKit", () => {
   });
 
   it("con el flag apagado no llama a requestPurchase", async () => {
-    expect(PURCHASES_ENABLED).toBe(false);
     const requestPurchase = vi.fn(async () => {});
-    const resultado = await pedirCompra(PURCHASES_ENABLED, TIENDA_DEMO[1]!.id, { requestPurchase });
+    const resultado = await pedirCompra(false, TIENDA_DEMO[1]!.id, { requestPurchase });
     expect(resultado).toBe("omitida");
     expect(requestPurchase).not.toHaveBeenCalled();
   });
 
-  it("restaura y concede el derecho solo si la transacción sigue viva", async () => {
-    const viva: Transaccion = { productId: "audite.premium.anual", estado: "purchased", expira: ahora + 86_400_000, revocada: false, cuenta: "usuario-1" };
-    const caducada: Transaccion = { productId: "audite.premium.mensual", estado: "purchased", expira: ahora - 1, revocada: false, cuenta: "usuario-1" };
-    const restaurar = vi.fn(async () => [caducada, viva]);
-    const resultado = await restaurarCompras({ restaurar }, ahora, undefined, "usuario-1");
-    expect(restaurar).toHaveBeenCalledOnce();
-    expect(resultado.derecho).toEqual({ activo: true, producto: "audite.premium.anual" });
-    expect(derechoLocal([caducada], ahora, undefined, "usuario-1").activo).toBe(false);
-    expect(derechoLocal([{ ...viva, revocada: true }], ahora, undefined, "usuario-1").activo).toBe(false);
-    expect(derechoLocal([{ ...viva, cuenta: "otra" }], ahora, undefined, "usuario-1").activo).toBe(false);
-    expect(derechoLocal([viva], ahora, undefined, null).activo).toBe(false);
+  it("las compras están encendidas", async () => {
+    expect(PURCHASES_ENABLED).toBe(true);
+    const requestPurchase = vi.fn(async () => {});
+    expect(await pedirCompra(PURCHASES_ENABLED, "audite.premium.anual", { requestPurchase })).toBe("pedida");
+    expect(requestPurchase).toHaveBeenCalledExactlyOnceWith("audite.premium.anual");
   });
 
-  it("dice el precio, el periodo y que se cancela en Ajustes", () => {
-    const es = textoRenovacion("es", "anual", "8,00 €");
-    expect(es).toContain("8,00 €");
-    expect(es).toContain("año");
-    expect(es).toContain("24 h");
-    expect(es).toContain("Ajustes");
-    const en = textoRenovacion("en", "mensual", "");
-    expect(en).toContain("1,99 €");
-    expect(en).toContain("month");
-    expect(en).toContain("24 hours");
-    expect(en).toContain("Settings");
-    expect(URL_CONDICIONES).toBe("https://audite.tv/es/condiciones");
-    expect(URL_PRIVACIDAD).toBe("https://audite.tv/es/privacidad");
+  it("sin precio de la tienda no se puede comprar", () => {
+    const sinCargar = lineasDePaywall({ entorno: "tienda", tienda: null });
+    expect(sinCargar.some(puedeComprar)).toBe(false);
+    expect(puedeComprar(undefined)).toBe(false);
+    expect(lineasDePaywall({ entorno: "tienda", tienda: TIENDA_DEMO }).every(puedeComprar)).toBe(true);
+    // Si Apple solo devuelve un plan, el otro sigue cerrado.
+    expect(lineasDePaywall({ entorno: "tienda", tienda: [TIENDA_DEMO[0]!] }).map(puedeComprar)).toEqual([true, false]);
+  });
+
+  it("dice la prueba, el precio, el periodo, la renovación y que se cancela en Ajustes", () => {
+    const es = textoRenovacion("es", { plan: "anual", precio: "8,00 €", pruebaDias: 7 });
+    for (const parte of ["7 días gratis", "8,00 € al año", "Se renueva automáticamente", "24 h", "Ajustes"]) expect(es).toContain(parte);
+    const en = textoRenovacion("en", { plan: "mensual", precio: "$1.99", pruebaDias: null });
+    for (const parte of ["$1.99 per month", "Renews automatically", "24 hours", "Settings"]) expect(en).toContain(parte);
+    expect(en).not.toContain("free");
+    expect(textoRenovacion("es", { plan: "anual", precio: "", pruebaDias: null })).toBe("");
+  });
+
+  it("enlaza los textos legales en el idioma de la app", () => {
+    expect([urlCondiciones("es"), urlPrivacidad("es")]).toEqual(["https://audite.tv/es/condiciones", "https://audite.tv/es/privacidad"]);
+    expect([urlCondiciones("en"), urlPrivacidad("en")]).toEqual(["https://audite.tv/en/condiciones", "https://audite.tv/en/privacidad"]);
   });
 });
 

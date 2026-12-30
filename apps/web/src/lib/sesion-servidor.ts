@@ -4,6 +4,7 @@
  */
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { haceFaltaSuscripcion, type UsuarioAudio } from "@/lib/audio-acceso";
+import { COLUMNAS_PREMIUM, esPremium } from "@/lib/es-premium";
 
 export function tokenDePeticion(request: Request): string {
   return request.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim() ?? "";
@@ -17,13 +18,17 @@ export function clienteServicio(): SupabaseClient | null {
   return createClient(url, clave, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
-/** `status` de la suscripción (null si no hay fila). Devuelve null si no se ha podido leer. Nunca lanza. */
+/**
+ * `status` efectivo de la suscripción (null si no hay fila): si está caducada o revocada, `"inactive"`.
+ * Devuelve null si no se ha podido leer. Nunca lanza.
+ */
 async function leerSuscripcion(cliente: SupabaseClient, userId: string): Promise<{ status: string | null } | null> {
   try {
-    const fila = await cliente.from("subscription_status").select("status").eq("user_id", userId).maybeSingle();
+    const fila = await cliente.from("subscription_status").select(COLUMNAS_PREMIUM).eq("user_id", userId).maybeSingle();
     if (fila.error) return null;
     const status: unknown = fila.data?.status;
-    return { status: typeof status === "string" ? status : null };
+    if (typeof status !== "string") return { status: null };
+    return { status: status === "active" && !esPremium(fila.data) ? "inactive" : status };
   } catch {
     return null;
   }

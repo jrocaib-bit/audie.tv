@@ -33,6 +33,11 @@ function filaProgreso(row: Record<string, unknown>): ListeningProgressRow {
   };
 }
 
+/** Misma regla que `esPremium` en la web: sin caducar y sin revocar. Sin `expires_at`, no caduca. */
+function vigente(row: Record<string, unknown>): boolean {
+  return row.revoked_at == null && (row.expires_at == null || new Date(String(row.expires_at)).getTime() > Date.now());
+}
+
 export function createSupabasePortsFromClient(client: SupabaseQuery): DataPorts {
   const auth: AuthPort = {
     async getSession() {
@@ -75,12 +80,12 @@ export function createSupabasePortsFromClient(client: SupabaseQuery): DataPorts 
       exigir(error);
     },
     async getSubscription(userId) {
-      const { data, error } = await client.from("subscription_status").select("user_id, status, updated_at").eq("user_id", userId).maybeSingle();
+      const { data, error } = await client.from("subscription_status").select("user_id, status, updated_at, expires_at, revoked_at").eq("user_id", userId).maybeSingle();
       exigir(error);
       if (!data) return null;
       const status: SubscriptionStatus = {
         userId: String(data.user_id),
-        status: String(data.status) as SubscriptionState,
+        status: (data.status === "active" && !vigente(data) ? "inactive" : String(data.status)) as SubscriptionState,
         updatedAt: String(data.updated_at),
       };
       return status;

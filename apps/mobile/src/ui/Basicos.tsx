@@ -83,14 +83,16 @@ export function Chip({ texto, activo, onPress, c, icono, style, proximo, etiquet
 }
 
 /** Botón principal redondo en oro. */
-export function Boton({ texto, onPress, c, style, secundario, icono }: { texto: string; onPress?: () => void; c: Paleta; style?: StyleProp<ViewStyle>; secundario?: boolean; icono?: NombreIcono }) {
+export function Boton({ texto, onPress, c, style, secundario, icono, disabled }: { texto: string; onPress?: () => void; c: Paleta; style?: StyleProp<ViewStyle>; secundario?: boolean; icono?: NombreIcono; disabled?: boolean }) {
   return (
     <Pulsable
       onPress={onPress}
       label={texto}
       haptica
+      disabled={disabled}
       style={[
         {
+          opacity: disabled ? 0.45 : 1,
           minHeight: 56,
           borderRadius: 999,
           paddingHorizontal: 24,

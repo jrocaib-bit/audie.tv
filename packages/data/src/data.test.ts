@@ -58,4 +58,16 @@ describe("puertos de datos", () => {
     expect(calls).toEqual(["subscription_status"]);
     expect(JSON.stringify(status)).not.toMatch(/stripe|price|checkout/i);
   });
+
+  it("una suscripción caducada o revocada se lee como inactiva", async () => {
+    const leer = async (extra: Record<string, unknown>) => {
+      const fila = { user_id: "persona", status: "active", updated_at: "2026-12-30T10:00:00Z", ...extra };
+      const client = { auth: { getSession: async () => ({ data: { session: null } }) }, from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: fila, error: null }) }) }) }) };
+      return (await createSupabasePortsFromClient(client as unknown as SupabaseQuery).library.getSubscription("persona"))?.status;
+    };
+    expect(await leer({ expires_at: null, revoked_at: null })).toBe("active");
+    expect(await leer({ expires_at: new Date(Date.now() + 60_000).toISOString() })).toBe("active");
+    expect(await leer({ expires_at: "2026-01-01T00:00:00Z" })).toBe("inactive");
+    expect(await leer({ expires_at: null, revoked_at: "2026-01-01T00:00:00Z" })).toBe("inactive");
+  });
 });

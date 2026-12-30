@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { obraDeEpisodio, obraWebp } from "../../../../packages/content/src/obras-visibles";
+import { textosCuentaSuscripcion } from "../compras/textos";
 import { olvidarVuelta } from "../lecturas/vuelta";
 import { dark, fonts } from "../theme";
 import { subCuenta, textosCuentaLecturas, tituloCuenta, tx } from "../textos";
@@ -19,7 +20,7 @@ const PORTADA = obra ? obraWebp(obra) : "";
 
 /**
  * Hoja para crear la cuenta o entrar. Al aparecer la sesión, el layout la cierra y arranca lo pendiente.
- * Con `para=lecturas` se cierra ella misma: debajo está la lectura que se quería leer.
+ * Con `para=lecturas` o `para=suscripcion` se cierra ella misma: debajo está lo que se quería leer o comprar.
  */
 export default function Cuenta() {
   const { lang, library } = useTema();
@@ -27,16 +28,20 @@ export default function Cuenta() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const path = usePathname();
-  const paraLeer = useLocalSearchParams<{ para?: string }>().para === "lecturas";
-  const textos = paraLeer ? textosCuentaLecturas(lang) : { titulo: tituloCuenta(lang), sub: subCuenta(lang) };
+  const { para } = useLocalSearchParams<{ para?: string }>();
+  const paraLeer = para === "lecturas";
+  const paraComprar = para === "suscripcion";
+  const textos = paraLeer ? textosCuentaLecturas(lang) : paraComprar ? textosCuentaSuscripcion(lang) : { titulo: tituloCuenta(lang), sub: subCuenta(lang) };
   const alAbrir = useRef(library.sesion);
   useEffect(() => {
     // Con el enlace del correo, encima está la pantalla que lo recibe, y es ella la que vuelve.
-    if (!paraLeer || path !== "/cuenta" || !library.sesion || library.sesion === alAbrir.current) return;
+    if ((!paraLeer && !paraComprar) || path !== "/cuenta" || !library.sesion || library.sesion === alAbrir.current) return;
     alAbrir.current = library.sesion;
+    // Con un episodio pendiente, es el layout quien cierra la hoja.
+    if (paraComprar && library.pendiente) return;
     if (router.canGoBack()) router.back();
-    else router.replace("/lecturas");
-  }, [paraLeer, path, library.sesion, router]);
+    else router.replace(paraComprar ? "/suscripcion" : "/lecturas");
+  }, [paraLeer, paraComprar, path, library.sesion, library.pendiente, router]);
   // Al cerrar la hoja, se haya entrado o no, ya no queda ninguna vuelta por hacer.
   useEffect(() => () => void olvidarVuelta(AsyncStorage), []);
   return (

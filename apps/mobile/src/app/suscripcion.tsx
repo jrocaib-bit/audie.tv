@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LinearGradient } from "expo-linear-gradient";
 import { Linking, Platform, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -7,8 +7,10 @@ import { obraDeEpisodio, obraWebp } from "../../../../packages/content/src/obras
 import { etiquetaDeLanzamiento, eventosDePaywall, letraDeLanzamiento, pideSuscripcion } from "@audite/domain";
 import { sesionApp } from "../auth";
 import { IDS_APPLE, PURCHASES_ENABLED } from "../compras/config";
-import { comprarNativo, leerTienda, restaurarNativo } from "../compras/storekit";
-import { ahorroAnual, TIENDA_DEMO, URL_CONDICIONES, URL_PRIVACIDAD, lineasDePaywall, pedirCompra, restaurarCompras, textoRenovacion, type EntornoPrecio, type LineaPrecio } from "../compras/tienda";
+import { escucharCompras, type EventoCompra } from "../compras/eventos";
+import { comprarNativo, leerTienda, restaurarCompras } from "../compras/storekit";
+import { TEXTOS_PAYWALL, textoDeEvento, textoDeRestauracion } from "../compras/textos";
+import { ahorroAnual, TIENDA_DEMO, lineasDePaywall, pedirCompra, puedeComprar, textoRenovacion, urlCondiciones, urlPrivacidad, type EntornoPrecio, type LineaPrecio } from "../compras/tienda";
 import { medir } from "../medicion";
 import { useMobileLibrary } from "../state";
 import { fonts } from "../theme";
@@ -46,17 +48,40 @@ export default function SuscripcionScreen() {
     tienda: demo ? TIENDA_DEMO : null,
   }));
   const [aviso, setAviso] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+  const [activada, setActivada] = useState(false);
+  const [falloPrecios, setFalloPrecios] = useState(false);
+  const [intento, setIntento] = useState(0);
+  /** Lo que se está comprando desde aquí. El bus también trae renovaciones, y esas no son una compra nueva. */
+  const comprando = useRef<LineaPrecio | null>(null);
   const elegida = lineas.find((linea) => linea.plan === plan) ?? lineas[1] ?? lineas[0];
+  const lang = es ? "es" : "en";
+  const p = TEXTOS_PAYWALL[lang];
 
   useEffect(() => {
     if (demo || entornoDe() !== "tienda") return;
     let vivo = true;
-    void leerTienda(IDS_APPLE).then((tienda) => {
+    void leerTienda(IDS_APPLE).catch(() => null).then((tienda) => {
       if (!vivo) return;
-      setLineas(lineasDePaywall({ entorno: "tienda", tienda }));
+      const leidas = lineasDePaywall({ entorno: "tienda", tienda });
+      setLineas(leidas);
+      setFalloPrecios(!leidas.every(puedeComprar));
     });
     return () => { vivo = false; };
-  }, [demo]);
+  }, [demo, intento]);
+
+  useEffect(() => escucharCompras((evento: EventoCompra) => {
+    if (evento.tipo === "verificada" && evento.activo) setActivada(true);
+    const linea = comprando.current;
+    if (!linea) return;
+    setAviso(textoDeEvento(evento, lang));
+    // Sigue en marcha si espera una aprobación o si se va a reintentar la verificación.
+    const sigue = evento.tipo === "pendiente" || (evento.tipo === "error" && (evento.error === "red" || evento.error === "servidor"));
+    if (!sigue) comprando.current = null;
+    if (evento.tipo !== "verificada" || !evento.activo) return;
+    if (linea.pruebaDias && eventosDePaywall(PURCHASES_ENABLED, "probar")) medir("trial_started", { plan: linea.plan });
+    if (eventosDePaywall(PURCHASES_ENABLED, "comprar")) medir("purchase_completed", { plan: linea.plan });
+  }), [lang]);
 
   useEffect(() => {
     if (eventosDePaywall(PURCHASES_ENABLED, "ver")) medir("paywall_view", { origen: "app" });
@@ -68,28 +93,50 @@ export default function SuscripcionScreen() {
   }
 
   async function comprar() {
-    if (!elegida) return;
-    const sesion = await sesionApp();
-    const resultado = await pedirCompra(PURCHASES_ENABLED, elegida.id, {
-      requestPurchase: async (id) => {
-        if (!sesion) return;
-        await comprarNativo(id, sesion.userId);
-      },
-    });
-    if (eventosDePaywall(PURCHASES_ENABLED, "probar")) medir("trial_started", { plan: elegida.plan });
-    if (resultado === "pedida" && eventosDePaywall(PURCHASES_ENABLED, "comprar")) medir("purchase_completed", { plan: elegida.plan });
-    if (resultado === "pedida") setAviso(es ? "Pedido enviado." : "Request sent.");
+    if (!elegida || ocupado || !puedeComprar(elegida)) return;
+    setOcupado(true);
+    setAviso("");
+    try {
+      const sesion = await sesionApp();
+      if (!sesion) {
+        router.push("/cuenta?para=suscripcion");
+        return;
+      }
+      comprando.current = elegida;
+      await pedirCompra(PURCHASES_ENABLED, elegida.id, { requestPurchase: (id) => comprarNativo(id, sesion.userId) });
+    } finally {
+      setOcupado(false);
+    }
   }
 
   async function restaurar() {
-    const sesion = await sesionApp();
-    const resultado = await restaurarCompras({ restaurar: restaurarNativo }, Date.now(), undefined, sesion?.userId ?? null);
-    setAviso(resultado.derecho.activo ? (es ? "Restaurada." : "Restored.") : (es ? "No hay compras." : "No purchases."));
+    if (ocupado) return;
+    setOcupado(true);
+    setAviso("");
+    // El resultado de restaurar lo cuenta su propio mensaje.
+    comprando.current = null;
+    try {
+      const resultado = await restaurarCompras();
+      if (resultado.tipo === "error" && resultado.error === "sin-sesion") {
+        router.push("/cuenta?para=suscripcion");
+        return;
+      }
+      setAviso(textoDeRestauracion(resultado, lang));
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  function reintentarPrecios() {
+    setFalloPrecios(false);
+    setIntento((n) => n + 1);
   }
 
   const prueba = elegida?.pruebaDias;
-  const t = tx(es ? "es" : "en");
-  const cta = prueba ? (es ? `Empieza ${prueba} días gratis` : `Start ${prueba} days free`) : (es ? "Suscribirme" : "Subscribe");
+  const t = tx(lang);
+  const conPrecio = puedeComprar(elegida);
+  const cta = ocupado ? p.procesando : prueba ? (es ? `Empieza ${prueba} días gratis` : `Start ${prueba} days free`) : p.suscribirme;
+  const mensaje = aviso || (conPrecio ? "" : falloPrecios ? p.sinPrecios : p.cargando);
   if (!pideSuscripcion(reto)) {
     return (
       <View style={{ flex: 1, backgroundColor: noche, paddingHorizontal: 22, paddingTop: insets.top + 12 }}>
@@ -155,14 +202,20 @@ export default function SuscripcionScreen() {
         </View>
       </ScrollView>
       <View style={{ paddingHorizontal: 22, paddingBottom: insets.bottom + 12, paddingTop: 8, gap: 4, backgroundColor: noche }}>
-        {aviso ? <Text style={{ color: muted, textAlign: "center" }}>{aviso}</Text> : null}
-        <Boton c={dark} texto={cta} onPress={() => void comprar()} />
-        {elegida ? <Text style={{ color: muted, fontSize: 12, lineHeight: 16, textAlign: "center", marginTop: 6 }}>{textoRenovacion(es ? "es" : "en", elegida.plan, elegida.precio)}</Text> : null}
+        {mensaje ? <Text accessibilityLiveRegion="polite" style={{ color: crema, textAlign: "center", marginBottom: 6 }}>{mensaje}</Text> : null}
+        {activada ? (
+          <Boton c={dark} texto={p.continuar} onPress={() => router.back()} />
+        ) : falloPrecios && !conPrecio ? (
+          <Boton c={dark} texto={p.reintentar} onPress={reintentarPrecios} />
+        ) : (
+          <Boton c={dark} texto={cta} disabled={ocupado || !conPrecio} onPress={() => void comprar()} />
+        )}
+        {elegida && conPrecio ? <Text style={{ color: muted, fontSize: 12, lineHeight: 16, textAlign: "center", marginTop: 6 }}>{textoRenovacion(lang, elegida)}</Text> : null}
         <View style={{ flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 20 }}>
-          <Pulsable role="link" label={t.terminos} onPress={() => void Linking.openURL(URL_CONDICIONES)} style={{ minHeight: 44, justifyContent: "center" }}>
+          <Pulsable role="link" label={t.terminos} onPress={() => void Linking.openURL(urlCondiciones(lang))} style={{ minHeight: 44, justifyContent: "center" }}>
             <Text style={{ color: oro, fontSize: 13 }}>{t.terminos}</Text>
           </Pulsable>
-          <Pulsable role="link" label={t.privacidad} onPress={() => void Linking.openURL(URL_PRIVACIDAD)} style={{ minHeight: 44, justifyContent: "center" }}>
+          <Pulsable role="link" label={t.privacidad} onPress={() => void Linking.openURL(urlPrivacidad(lang))} style={{ minHeight: 44, justifyContent: "center" }}>
             <Text style={{ color: oro, fontSize: 13 }}>{t.privacidad}</Text>
           </Pulsable>
           <Pulsable label={t.restaurar} onPress={() => void restaurar()} style={{ minHeight: 44, justifyContent: "center" }}>
