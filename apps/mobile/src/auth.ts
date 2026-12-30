@@ -4,6 +4,10 @@ import { STORAGE_KEYS, parseProgress } from "@audite/domain";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import * as AppleAuthentication from "expo-apple-authentication";
+import { baseDeContenido } from "./entorno";
+import { confirmarRevision, iniciarRevision } from "./revision";
+
+const servidorRevision = () => ({ base: baseDeContenido(), fetch: (url: string, init: RequestInit) => fetch(url, init) });
 
 export function credencialesApp(): { url: string; anon: string } {
   return {
@@ -56,6 +60,7 @@ export async function entrarGoogle(idToken: string): Promise<Sesion> {
 export async function entrarCorreoApp(email: string): Promise<void> {
   const remoto = supabaseApp();
   if (!remoto) throw new Error("sin-config");
+  if (await iniciarRevision(email, servidorRevision())) return;
   const { error } = await remoto.auth.signInWithOtp({
     email: email.trim(),
     options: { emailRedirectTo: AUTH_URLS.callbackApp },
@@ -112,11 +117,10 @@ async function migrarApp(userId: string): Promise<void> {
 export async function confirmarCodigoApp(email: string, token: string): Promise<Sesion> {
   const remoto = supabaseApp();
   if (!remoto) throw new Error("sin-config");
-  const { data, error } = await remoto.auth.verifyOtp({
-    email: email.trim(),
-    token: token.trim(),
-    type: "email",
-  });
+  const tokenHash = await confirmarRevision(email, token, servidorRevision());
+  const { data, error } = await remoto.auth.verifyOtp(
+    tokenHash ? { token_hash: tokenHash, type: "magiclink" } : { email: email.trim(), token: token.trim(), type: "email" },
+  );
   if (error || !data.user) throw new Error(error?.message ?? "otp");
   await migrarApp(data.user.id);
   return { userId: data.user.id, email: data.user.email ?? null, proveedor: "correo" };
