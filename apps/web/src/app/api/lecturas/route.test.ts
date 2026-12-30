@@ -320,6 +320,69 @@ describe("gratis con una cuenta registrada", () => {
   });
 });
 
+describe("AUDIO_ACCESO=internos", () => {
+  const pedirTexto = (token?: string) => textoGET(new Request("http://audite.test/api/texto/ex-01", { headers: cabeceras(token) }), { params: Promise.resolve({ id: "ex-01" }) });
+  /** Texto del reproductor, capítulo en un episodio y capítulo repartido en dos. */
+  const estados = async (token?: string) => [(await pedirTexto(token)).status, (await pedirCapitulo("ex", "3", token)).status, (await pedirCapitulo("gn", "31", token)).status];
+
+  beforeEach(() => {
+    vi.stubEnv("AUDIO_ACCESO", "internos");
+    vi.stubEnv("AUDIO_EMAILS_PERMITIDOS", "ana@audite.tv");
+  });
+
+  it("un interno sin suscripción lee, aunque falle la lectura de la suscripción", async () => {
+    expect(await estados("token")).toEqual([200, 200, 200]);
+    doble.falloSuscripcion = true;
+    expect(await estados("token")).toEqual([200, 200, 200]);
+  });
+
+  it("fuera de la lista se lee solo con status active", async () => {
+    doble.email = "otra@audite.tv";
+    for (const status of ["none", "pending", "inactive", "trialing", null]) {
+      Object.assign(doble, { status });
+      expect(await estados("token"), String(status)).toEqual([403, 403, 403]);
+    }
+    doble.status = "active";
+    expect(await estados("token")).toEqual([200, 200, 200]);
+    doble.falloSuscripcion = true;
+    expect(await estados("token")).toEqual([403, 403, 403]);
+  });
+
+  it("active no abre nada sin token, con un token que no vale, con cuenta anónima ni con un modo desconocido", async () => {
+    Object.assign(doble, { email: "otra@audite.tv", status: "active" });
+    expect(await estados()).toEqual([401, 401, 401]);
+    doble.fallo = { status: 401 };
+    expect(await estados("token")).toEqual([401, 401, 401]);
+    Object.assign(doble, { fallo: null, anonima: true });
+    expect(await estados("token")).toEqual([403, 403, 403]);
+    doble.anonima = false;
+    for (const modo of ["", "otra-cosa"]) {
+      vi.stubEnv("AUDIO_ACCESO", modo);
+      expect(await estados("token"), modo).toEqual([403, 403, 403]);
+    }
+  });
+
+  it("TEXTO_ACCESO=suscripcion sigue sin mirar la lista interna", async () => {
+    vi.stubEnv("TEXTO_ACCESO", "suscripcion");
+    expect(await estados("token")).toEqual([403, 403, 403]);
+    doble.status = "active";
+    expect(await estados("token")).toEqual([200, 200, 200]);
+  });
+
+  it("las lecturas de la misa siguen igual: texto con cuenta, y su indicador de audio mira solo la lista", async () => {
+    const opcion = async () => evangelio((await (await pedir(FERIA, "token")).json()) as LecturasDelDia)?.opciones[0];
+    expect(await opcion()).toMatchObject({ estado: "texto" });
+    expect((await opcion())?.audioCerrado).toBeUndefined();
+    doble.email = "otra@audite.tv";
+    for (const status of ["none", "active"]) {
+      doble.status = status;
+      expect(await opcion(), status).toMatchObject({ estado: "texto", audioCerrado: ["mc-02"] });
+    }
+    doble.falloSuscripcion = true;
+    expect(await opcion()).toMatchObject({ estado: "texto", audioCerrado: ["mc-02"] });
+  });
+});
+
 describe("capítulo", () => {
   it("con acceso trae el capítulo entero con sus tiempos", async () => {
     doble.status = "active";

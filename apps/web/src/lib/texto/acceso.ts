@@ -3,15 +3,16 @@
  *
  * TEXTO_BIBLICO_ACTIVO=1 enciende la función. Sin él, la ruta responde 404 y la web no pinta el panel.
  * TEXTO_ACCESO:
- *   - como-audio (por defecto): mismas reglas que el audio del episodio. Quien puede escuchar, puede leer.
+ *   - como-audio (por defecto): mismas reglas que el audio del episodio (`puedeEscuchar`). Quien puede escuchar, puede leer.
+ *     Con AUDIO_ACCESO=internos, eso es la lista interna o `subscription_status = active`.
  *   - suscripcion: solo `subscription_status = active`.
  *   - abierto: sin comprobación. Solo para pruebas.
  *
  * Las lecturas de la misa son la excepción: con cualquier cuenta registrada se leen gratis (`crearDecisorLecturas`).
  */
 import "server-only";
-import { esAudioGratis, puedeEscuchar, type UsuarioAudio } from "@/lib/audio-acceso";
-import { audioPideSuscripcion, clienteServicio, cuentaRegistrada, tokenDePeticion, usuarioDeToken, type CuentaRegistrada } from "@/lib/sesion-servidor";
+import { audioSegunLecturas, esAudioGratis, puedeEscuchar, type UsuarioAudio } from "@/lib/audio-acceso";
+import { audioPideSuscripcion, clienteServicio, cuentaRegistrada, suscripcionParaAudio, tokenDePeticion, usuarioDeToken, type CuentaRegistrada } from "@/lib/sesion-servidor";
 
 export type ModoAccesoTexto = "como-audio" | "suscripcion" | "abierto";
 export type DecisionTexto = { permitido: true } | { permitido: false; estado: 401 | 403 | 503; error: string };
@@ -41,12 +42,12 @@ function negado(estado: 401 | 403 | 503, error: string): DecisionTexto {
   return { permitido: false, estado, error };
 }
 
-async function usuarioReal(request: Request, conSuscripcion: boolean): Promise<UsuarioAudio | DecisionTexto> {
+async function usuarioReal(request: Request, pideSuscripcion: (usuario: UsuarioAudio) => boolean): Promise<UsuarioAudio | DecisionTexto> {
   const token = tokenDePeticion(request);
   if (!token) return negado(401, "sin-sesion");
   const cliente = clienteServicio();
   if (!cliente) return negado(503, "no-disponible");
-  const usuario = await usuarioDeToken(cliente, token, conSuscripcion);
+  const usuario = await usuarioDeToken(cliente, token, pideSuscripcion);
   return usuario ?? negado(401, "sin-sesion");
 }
 
@@ -60,12 +61,12 @@ function esDecision(valor: UsuarioAudio | DecisionTexto): valor is DecisionTexto
  */
 export function crearDecisor(request: Request): (id: string) => Promise<DecisionTexto> {
   const modo = modoAccesoTexto();
-  const conSuscripcion = modo === "suscripcion" || audioPideSuscripcion();
+  const pideSuscripcion = modo === "suscripcion" ? () => true : suscripcionParaAudio;
   let cuenta: Promise<UsuarioAudio | DecisionTexto> | null = null;
   return async (id) => {
     if (modo === "abierto") return { permitido: true };
     if (modo === "como-audio" && esAudioGratis(id, process.env.AUDIO_GRATIS)) return { permitido: true };
-    cuenta ??= Promise.resolve(usuarioSimulado(request) ?? usuarioReal(request, conSuscripcion));
+    cuenta ??= Promise.resolve(usuarioSimulado(request) ?? usuarioReal(request, pideSuscripcion));
     const obtenido = await cuenta;
     if (esDecision(obtenido)) return obtenido;
     if (modo === "suscripcion") {
@@ -90,7 +91,10 @@ async function cuentaDeLecturas(request: Request): Promise<CuentaRegistrada | De
 export type DecisorLecturas = {
   /** Texto: abierto con cuenta registrada, sea cual sea TEXTO_ACCESO o AUDIO_ACCESO. Sin ella, lo gratuito de siempre. */
   texto: (id: string) => Promise<DecisionTexto>;
-  /** Audio: false si /api/audio se lo negaría a esta cuenta. Null si no se ha podido saber. Solo informa, no abre nada. */
+  /**
+   * Audio: false si se le marca como cerrado a esta cuenta. Null si no se ha podido saber. Solo informa, no abre nada.
+   * Con AUDIO_ACCESO=internos no cuenta la suscripción, aunque /api/audio sí la acepte (`audioSegunLecturas`).
+   */
   audio: (id: string) => Promise<boolean | null>;
 };
 
@@ -110,7 +114,7 @@ export function crearDecisorLecturas(request: Request): DecisorLecturas {
       if (esAudioGratis(id, process.env.AUDIO_GRATIS)) return true;
       const obtenida = await cuenta();
       if ("permitido" in obtenida) return !obtenida.permitido && obtenida.estado === 503 ? null : false;
-      return obtenida.usuario ? puedeEscuchar(obtenida.usuario, process.env.AUDIO_ACCESO, process.env.AUDIO_EMAILS_PERMITIDOS) : null;
+      return obtenida.usuario ? audioSegunLecturas(obtenida.usuario, process.env.AUDIO_ACCESO, process.env.AUDIO_EMAILS_PERMITIDOS) : null;
     },
   };
 }

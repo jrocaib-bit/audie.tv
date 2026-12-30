@@ -11,7 +11,8 @@ import "server-only";
  *   derecho está vigente (lo habitual), cuenta como premium. `"pending"` NO se considera premium
  *   (no está documentado como prueba). No se cambia el esquema ni Stripe.
  * - Todo lo demás (sin fila, `"none"`, `"inactive"`, desconocido, null, sin sesión) es false.
- * - La lista de internos (`AUDIO_EMAILS_PERMITIDOS`) es un modo de audio y NO cuenta aquí.
+ * - La lista de internos (`AUDIO_EMAILS_PERMITIDOS`) es del audio y NO cuenta aquí. Al revés sí: con
+ *   `AUDIO_ACCESO=internos`, `"active"` también abre el audio de pago.
  */
 export function esPremium(estado: { status?: string | null } | null | undefined): boolean {
   return estado?.status === "active";

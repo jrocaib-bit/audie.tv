@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { rutaAudio } from "@audite/content/audio-listo";
 import { esAudioGratis, puedeEscuchar, type UsuarioAudio } from "@/lib/audio-acceso";
-import { audioPideSuscripcion, clienteServicio, tokenDePeticion, usuarioDeToken } from "@/lib/sesion-servidor";
+import { clienteServicio, suscripcionParaAudio, tokenDePeticion, usuarioDeToken } from "@/lib/sesion-servidor";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -46,7 +46,7 @@ export async function GET(request: Request, contexto: { params: Promise<{ id: st
   if (!cliente) return respuesta(503, { error: "no-disponible" });
   let usuario: UsuarioAudio | null = null;
   if (!gratis) {
-    usuario = await usuarioDeToken(cliente, token, audioPideSuscripcion());
+    usuario = await usuarioDeToken(cliente, token, suscripcionParaAudio);
     if (!usuario) return respuesta(401, { error: "sin-sesion" });
     if (!puedeEscuchar(usuario, process.env.AUDIO_ACCESO, process.env.AUDIO_EMAILS_PERMITIDOS)) {
       return respuesta(403, { error: "sin-permiso" });

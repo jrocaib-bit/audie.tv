@@ -11,7 +11,7 @@ Son los mismos que los del texto del reproductor ([TEXTO_REPRODUCTOR.md](TEXTO_R
 | Quién pide | `/api/lecturas` | `/api/biblia`, `/api/texto` y `/api/audio` |
 |---|---|---|
 | Sin sesión, token que no vale o cuenta anónima (`is_anonymous`) | Solo las lecturas de episodios gratuitos. El resto, `sin-sesion` | Sin cambios |
-| Cuenta registrada | Todas | Sin cambios: hace falta el permiso del audio |
+| Cuenta registrada | Todas | Hace falta el permiso del audio. Con `AUDIO_ACCESO=internos`, estar en la lista interna o tener `subscription_status = active` ([detalle](TEXTO_REPRODUCTOR.md#acceso)) |
 | Falla el servicio de cuentas | Solo las de episodios gratuitos. El resto, `no-disponible`, que se reintenta | Sin cambios |
 
 La comprobación está en el servidor (`crearDecisorLecturas` y `cuentaRegistrada`). Los capítulos usan `crearDecisor`. De la dirección, `/api/lecturas` solo lee `fecha` y `lang`: no hay forma de pedir otro pasaje que los que constan para ese día.
@@ -32,7 +32,7 @@ Sin `fecha`, el día de hoy en España (Europe/Madrid). Responde 200 con celebra
 
 Todo lo que no es `texto` lleva `motivo: { codigo, texto }` y nunca `versiculos`. El motivo está en la opción, o en la lectura si no hay opciones.
 
-`audioCerrado` lista los episodios de la opción que `/api/audio` negaría a quien pide. Solo informa. Si no se ha podido saber, no viene.
+`audioCerrado` lista los episodios de la opción que se marcan como cerrados a quien pide. Solo informa: quien decide es `/api/audio`. Si no se ha podido saber, no viene. Con `AUDIO_ACCESO=internos` solo mira la lista interna: a una cuenta con `subscription_status = active` le marca como cerrados episodios que `/api/audio` sí le da.
 
 Los datos de 2027 están completos: con cuenta, todas las lecturas en español llegan como `texto`. Los otros estados quedan para un fallo o para otro año con huecos. Si la aclamación del día es una fórmula litúrgica y no un pasaje de la Biblia, los datos la marcan con `oculta` y la respuesta no la trae. En la Vigilia Pascual tampoco viene, porque el salmo 118 hace de aclamación.
 
