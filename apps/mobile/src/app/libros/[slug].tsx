@@ -10,6 +10,7 @@ import { Bloque, usePulso } from "../../libros/esqueleto";
 import { LETRA } from "../../libros/estilos";
 import { PortadaLibro } from "../../libros/portada";
 import { ui } from "../../theme";
+import { useHuecoInferior } from "../../ui/barra-flotante";
 
 const FONDO_NEUTRO = "#2E2924";
 
@@ -35,6 +36,7 @@ export default function FichaLibro() {
   const { slug: crudo, mock } = useLocalSearchParams<{ slug: string; mock?: string }>();
   const slug = String(crudo);
   const router = useRouter();
+  const hueco = useHuecoInferior();
   const estanteria = useEstanteria();
   const volumen = estanteria.dato?.find((v) => v.id === slug) ?? volumenEnMemoria(slug);
   const libro = useLibro(slug);
@@ -69,7 +71,7 @@ export default function FichaLibro() {
   return (
     <View style={{ flex: 1, backgroundColor: paleta.fondo }}>
       {cabecera}
-      <ScrollView style={{ backgroundColor: paleta.fondo }} contentContainerStyle={{ padding: 22, paddingBottom: 120, gap: 18 }}>
+      <ScrollView style={{ backgroundColor: paleta.fondo }} contentContainerStyle={{ padding: 22, paddingBottom: 32 + hueco, gap: 18 }}>
         <View style={{ alignItems: "center", paddingTop: 4 }}>
           {numero > 0 ? <PortadaLibro volumen={numero} titulo={titulo} ancho={210} grande /> : <View style={{ width: 210, height: 315 }} />}
         </View>

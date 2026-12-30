@@ -12,34 +12,38 @@ export const SEGMENTOS_BIBLIA: readonly Segmento[] = [
   { href: "/escuchar/caminos", etiqueta: "tabCaminos" },
 ];
 
-/** Segmentos de la pestaña La sala. El primero es el que abre por defecto. */
-export const SEGMENTOS_SALA: readonly Segmento[] = [
-  { href: "/sala", etiqueta: "tabSala" },
-  { href: "/sala/libros", etiqueta: "tabLibros" },
-];
-
-/** Las cuatro pestañas de la barra, en su orden. */
+/** Las cinco pestañas de la barra, en su orden. */
 export const PESTANAS: readonly Pestana[] = [
   { href: "/", icono: "hoy", etiqueta: "tabHoy" },
   { href: "/escuchar", icono: "biblioteca", etiqueta: "tabBiblia", segmentos: SEGMENTOS_BIBLIA },
   { href: "/retos", icono: "retos", etiqueta: "tabRetos" },
-  { href: "/sala", icono: "sala", etiqueta: "tabSala", segmentos: SEGMENTOS_SALA },
+  { href: "/sala", icono: "sala", etiqueta: "tabSala" },
+  { href: "/libros", icono: "libro", etiqueta: "tabLibros" },
 ];
 
-/** Rutas viejas que llevan a su sitio nuevo. `/libros` es solo la estantería: las fichas y el lector siguen igual. */
+/** Rutas viejas que llevan a su sitio nuevo. `/libros` ya no está: vuelve a ser la estantería, ahora como pestaña. */
 export const REDIRECCIONES = {
   "/biblioteca": "/escuchar",
   "/catalogo": "/escuchar",
   "/camino": "/escuchar/caminos",
   "/caminos": "/escuchar/caminos",
-  "/libros": "/sala/libros",
+  "/sala/libros": "/libros",
 } as const;
 
-/** Rutas donde se ve la barra: las de cada pestaña y segmento, y Ajustes. */
+/** Rutas fijas donde se ve la barra: las de cada pestaña y segmento, y Ajustes. */
 export const RUTAS_PESTANAS: readonly string[] = [...PESTANAS.flatMap((p) => (p.segmentos ? p.segmentos.map((s) => s.href) : [p.href])), "/ajustes"];
 
-/** Pestaña que se resalta para una ruta. Las rutas de un segmento resaltan su pestaña. */
+/** La ficha de un libro: `/libros/<slug>`, sin el lector. */
+const FICHA_LIBRO = /^\/libros\/[^/]+$/;
+
+/** Si la barra se ve en una ruta. La ficha de un libro la lleva. El lector no: es de lectura inmersiva. */
+export function conBarra(path: string): boolean {
+  return RUTAS_PESTANAS.includes(path) || FICHA_LIBRO.test(path);
+}
+
+/** Pestaña que se resalta para una ruta. Las rutas de un segmento resaltan su pestaña, y las fichas y el lector, Libros. */
 export function pestanaActiva(path: string): string | null {
+  if (path.startsWith("/libros/")) return "/libros";
   for (const p of PESTANAS) {
     const rutas = p.segmentos ? p.segmentos.map((s) => s.href) : [p.href];
     if (rutas.includes(path)) return p.href;

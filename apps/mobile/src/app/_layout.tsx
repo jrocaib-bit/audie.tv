@@ -10,8 +10,8 @@ import { useSesionDeLecturas } from "../lecturas/useLecturas";
 import { MobileProvider } from "../state";
 import { textoErrorAudio, tx } from "../textos";
 import { MiniPlayer } from "../ui/MiniPlayer";
-import { RUTAS_PESTANAS, debeMostrarMini } from "../ui/mini";
-import { PESTANAS, pestanaActiva } from "../ui/pestanas";
+import { debeMostrarMini } from "../ui/mini";
+import { PESTANAS, conBarra, pestanaActiva } from "../ui/pestanas";
 import { HuecoInferiorContext, huecoInferior } from "../ui/barra-flotante";
 import { TabBar, type PestanaDef } from "../ui/TabBar";
 import { useTema } from "../ui/tema";
@@ -32,12 +32,18 @@ function Shell() {
   const reproducir = useReproducir();
   const cola = useCola();
   const listoPendiente = pendienteListo(library.pendiente, Boolean(library.sesion));
-  const enPestana = RUTAS_PESTANAS.includes(path);
+  const enPestana = conBarra(path);
   const insets = useSafeAreaInsets();
   const conMini = debeMostrarMini({ path, cargado: Boolean(cargado), cerrado: library.reproductorCerrado }) && Boolean(cargado);
   const hueco = huecoInferior({ pestanas: enPestana, mini: conMini, insetInferior: insets.bottom });
   // La obra del mini y la de los vecinos quedan en caché: al pasar de episodio la imagen ya está.
   usePrecargaObras([cargado?.info.src, srcDeEpisodio(vecino(cola.ids, cola.pos, -1, cola.grabado)?.id), srcDeEpisodio(vecino(cola.ids, cola.pos, 1, cola.grabado)?.id)]);
+  const activa = pestanaActiva(path);
+  const irAPestana = (href: string) => {
+    // Desde la ficha de un libro, su pestaña vuelve a la estantería en vez de apilar otra encima.
+    if (href === "/libros" && path.startsWith("/libros/")) router.dismissTo("/libros");
+    else router.navigate(href as "/");
+  };
   const pestanas: PestanaDef[] = PESTANAS.map((p) => ({ href: p.href, icono: p.icono, etiqueta: t[p.etiqueta] }));
 
   useEffect(() => {
@@ -123,7 +129,7 @@ function Shell() {
           {/* Velo suave: el contenido se intuye detrás y la píldora conserva el contraste. */}
           <LinearGradient pointerEvents="none" colors={["rgba(16,14,12,0)", "rgba(16,14,12,0.86)", "rgba(16,14,12,0.96)"]} locations={[0, 0.4, 1]} style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: hueco + 28 }} />
           {mini}
-          <TabBar c={c} pestanas={pestanas} actual={pestanaActiva(path)} onElegir={(href) => router.navigate(href as "/")} />
+          <TabBar c={c} pestanas={pestanas} actual={activa} onElegir={irAPestana} />
         </View>
       ) : (
         mini

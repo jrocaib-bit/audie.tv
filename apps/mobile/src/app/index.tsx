@@ -145,7 +145,7 @@ export default function Hoy() {
                     <Text style={{ color: c.ink, fontFamily: fonts.serif, fontSize: 20 }}>{t.vacioTitulo}</Text>
                     <Text style={{ color: c.muted, fontFamily: fonts.sans, fontSize: 14, lineHeight: 20 }}>{t.vacioCuerpo}</Text>
                     <View style={{ flexDirection: "row", gap: 10 }}>
-                      <Boton c={c} secundario texto={t.verLibros} onPress={() => router.push("/sala/libros")} style={{ flex: 1, minHeight: 48, paddingHorizontal: 12 }} />
+                      <Boton c={c} secundario texto={t.verLibros} onPress={() => router.push("/libros")} style={{ flex: 1, minHeight: 48, paddingHorizontal: 12 }} />
                       <Boton c={c} secundario texto={t.verRetos} onPress={() => router.push("/retos")} style={{ flex: 1, minHeight: 48, paddingHorizontal: 12 }} />
                     </View>
                   </>

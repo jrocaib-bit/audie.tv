@@ -66,7 +66,7 @@ export default function Biblioteca() {
           <ScreenHeader c={c} titulo={t.biblioteca} />
           {/* Dos accesos en rejilla: tarjetas grandes con icono en círculo y una línea de contexto. */}
           <View style={{ flexDirection: "row", gap: 12, marginHorizontal: 20 }}>
-            <Pulsable onPress={() => router.push("/sala/libros")} label="Libros" escala={0.97} style={{ flex: 1, minHeight: 148, padding: 16, borderRadius: SUPERFICIE.radio, gap: 12, backgroundColor: c.card }}>
+            <Pulsable onPress={() => router.push("/libros")} label="Libros" escala={0.97} style={{ flex: 1, minHeight: 148, padding: 16, borderRadius: SUPERFICIE.radio, gap: 12, backgroundColor: c.card }}>
               <IconoCirculo c={c} nombre="libro" />
               <View style={{ gap: 4 }}>
                 <Text numberOfLines={2} style={{ color: c.ink, fontFamily: fonts.serif, fontSize: 18, lineHeight: 22 }}>Libros</Text>

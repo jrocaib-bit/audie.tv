@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { RUTAS_PESTANAS, debeMostrarMini } from "./mini";
+import { debeMostrarMini } from "./mini";
+import { RUTAS_PESTANAS } from "./pestanas";
 
 describe("debeMostrarMini", () => {
-  it.each(["/reto/adviento-isaias", "/escuchar", "/escuchar/caminos", "/retos", "/sala", "/sala/libros", "/biblia", "/ajustes", "/creditos", "/", "/suscripcion"])("se ve en %s con un episodio cargado", (path) => {
+  it.each(["/reto/adviento-isaias", "/escuchar", "/escuchar/caminos", "/retos", "/sala", "/libros", "/biblia", "/ajustes", "/creditos", "/", "/suscripcion"])("se ve en %s con un episodio cargado", (path) => {
     expect(debeMostrarMini({ path, cargado: true })).toBe(true);
   });
   it.each(["/ahora", "/bienvenida", "/cola", "/entrar", "/cuenta"])("no se ve en %s", (path) => {
@@ -18,7 +19,7 @@ describe("debeMostrarMini", () => {
 });
 
 describe("RUTAS_PESTANAS", () => {
-  it("son las rutas de las cuatro pestañas, sus segmentos y Ajustes", () => {
-    expect(RUTAS_PESTANAS).toEqual(["/", "/escuchar", "/escuchar/caminos", "/retos", "/sala", "/sala/libros", "/ajustes"]);
+  it("son las rutas de las cinco pestañas, sus segmentos y Ajustes", () => {
+    expect(RUTAS_PESTANAS).toEqual(["/", "/escuchar", "/escuchar/caminos", "/retos", "/sala", "/libros", "/ajustes"]);
   });
 });

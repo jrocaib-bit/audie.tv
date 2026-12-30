@@ -9,7 +9,7 @@ export const BARRA = {
   /** Separación de la píldora respecto a los laterales de la pantalla. */
   margenLateral: 12,
   /** Ancho de cada pestaña. La píldora mide lo que suman sus pestañas y queda centrada, sin llegar a los bordes. */
-  anchoPestana: 64,
+  anchoPestana: 60,
   /** Relleno lateral dentro de la píldora. */
   rellenoPildora: 6,
   /** Separación mínima respecto al borde inferior cuando el sistema no reserva margen. */
@@ -47,7 +47,16 @@ export function useHuecoInferior(): number {
   return hueco ?? insets.bottom;
 }
 
+/** Grosor del borde de la píldora, que en React Native resta sitio por dentro. */
+const BORDE_PILDORA = 1;
+
+/** Ancho de cada pestaña: el de siempre o, en pantallas estrechas, lo que quepa a partes iguales. */
+export function anchoPestana(pestanas: number, ventana: number): number {
+  const libre = ventana - 2 * (BARRA.margenLateral + BARRA.rellenoPildora + BORDE_PILDORA);
+  return Math.min(BARRA.anchoPestana, Math.floor(libre / pestanas));
+}
+
 /** Ancho de la píldora para un número de pestañas: compacta y centrada. */
-export function anchoPildora(pestanas: number): number {
-  return pestanas * BARRA.anchoPestana + 2 * BARRA.rellenoPildora;
+export function anchoPildora(pestanas: number, ventana: number): number {
+  return pestanas * anchoPestana(pestanas, ventana) + 2 * (BARRA.rellenoPildora + BORDE_PILDORA);
 }

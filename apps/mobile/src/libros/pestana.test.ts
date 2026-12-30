@@ -1,26 +1,24 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { RUTAS_PESTANAS } from "../ui/mini";
-import { PESTANAS, SEGMENTOS_SALA } from "../ui/pestanas";
+import { PESTANAS, RUTAS_PESTANAS } from "../ui/pestanas";
 
 const leer = (ruta: string) => readFileSync(path.resolve(import.meta.dirname, ruta), "utf8");
 
-// Integración app: la barra de este árbol es `TabBar` con cuatro pestañas y Libros vive como segmento de La sala.
-describe("Libros dentro de la pestaña La sala", () => {
+// Integración app: la barra de este árbol es `TabBar` con cinco pestañas y Libros es una de ellas.
+describe("Libros como pestaña de la barra", () => {
   const layout = leer("../app/_layout.tsx");
-  it("Libros es un segmento de La sala y la barra tiene cuatro pestañas", () => {
-    expect(PESTANAS.map((p) => p.href)).toEqual(["/", "/escuchar", "/retos", "/sala"]);
-    expect(SEGMENTOS_SALA.map((s) => [s.href, s.etiqueta])).toEqual([["/sala", "tabSala"], ["/sala/libros", "tabLibros"]]);
+  it("Libros va junto a La sala y la barra tiene cinco pestañas", () => {
+    expect(PESTANAS.map((p) => p.href)).toEqual(["/", "/escuchar", "/retos", "/sala", "/libros"]);
     expect(layout).toContain("PESTANAS.map((p) => ({ href: p.href, icono: p.icono, etiqueta: t[p.etiqueta] }))");
-    expect(layout).toContain("actual={pestanaActiva(path)}");
-    expect(RUTAS_PESTANAS).toContain("/sala/libros");
-    expect(RUTAS_PESTANAS).not.toContain("/libros");
-    expect(leer("../app/sala/libros.tsx")).toContain('from "../../vistas/Libros"');
+    expect(layout).toContain("actual={activa}");
+    expect(RUTAS_PESTANAS).toContain("/libros");
+    expect(RUTAS_PESTANAS).not.toContain("/sala/libros");
+    expect(leer("../app/libros.tsx")).toContain('from "../vistas/Libros"');
     // Pestañas de ancho fijo dentro de una píldora compacta y centrada, y etiqueta que cabe a 390 sin cortarse.
     const barra = leer("../ui/TabBar.tsx");
-    expect(barra).toContain("width: BARRA.anchoPestana, minHeight: 52");
-    expect(barra).toContain("width: anchoPildora(pestanas.length), maxWidth: \"100%\"");
+    expect(barra).toContain("width: ancho, minHeight: 52");
+    expect(barra).toContain("width: anchoPildora(pestanas.length, ventana), maxWidth: \"100%\"");
     expect(barra).toContain("adjustsFontSizeToFit");
     // La barra es una píldora flotante: separada de los bordes, redondeada, con sombra y con el punto de acento en la activa.
     expect(barra).toContain("paddingHorizontal: BARRA.margenLateral, paddingBottom: margenInferiorBarra(insets.bottom), alignItems: \"center\"");
