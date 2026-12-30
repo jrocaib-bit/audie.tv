@@ -11,8 +11,8 @@
  * Las lecturas de la misa son la excepción: con cualquier cuenta registrada se leen gratis (`crearDecisorLecturas`).
  */
 import "server-only";
-import { audioSegunLecturas, esAudioGratis, puedeEscuchar, type UsuarioAudio } from "@/lib/audio-acceso";
-import { audioPideSuscripcion, clienteServicio, cuentaRegistrada, suscripcionParaAudio, tokenDePeticion, usuarioDeToken, type CuentaRegistrada } from "@/lib/sesion-servidor";
+import { esAudioGratis, puedeEscuchar, type UsuarioAudio } from "@/lib/audio-acceso";
+import { clienteServicio, cuentaRegistrada, suscripcionParaAudio, tokenDePeticion, usuarioDeToken, type CuentaRegistrada } from "@/lib/sesion-servidor";
 
 export type ModoAccesoTexto = "como-audio" | "suscripcion" | "abierto";
 export type DecisionTexto = { permitido: true } | { permitido: false; estado: 401 | 403 | 503; error: string };
@@ -83,7 +83,7 @@ async function cuentaDeLecturas(request: Request): Promise<CuentaRegistrada | De
   if (!token) return negado(401, "sin-sesion");
   const cliente = clienteServicio();
   if (!cliente) return negado(503, "no-disponible");
-  const cuenta = await cuentaRegistrada(cliente, token, audioPideSuscripcion());
+  const cuenta = await cuentaRegistrada(cliente, token, suscripcionParaAudio);
   if (cuenta === "sin-sesion") return negado(401, "sin-sesion");
   return cuenta === "no-disponible" ? negado(503, "no-disponible") : cuenta;
 }
@@ -91,10 +91,7 @@ async function cuentaDeLecturas(request: Request): Promise<CuentaRegistrada | De
 export type DecisorLecturas = {
   /** Texto: abierto con cuenta registrada, sea cual sea TEXTO_ACCESO o AUDIO_ACCESO. Sin ella, lo gratuito de siempre. */
   texto: (id: string) => Promise<DecisionTexto>;
-  /**
-   * Audio: false si se le marca como cerrado a esta cuenta. Null si no se ha podido saber. Solo informa, no abre nada.
-   * Con AUDIO_ACCESO=internos no cuenta la suscripción, aunque /api/audio sí la acepte (`audioSegunLecturas`).
-   */
+  /** Audio: false si /api/audio se lo negaría a esta cuenta. Null si no se ha podido saber. Solo informa, no abre nada. */
   audio: (id: string) => Promise<boolean | null>;
 };
 
@@ -114,7 +111,7 @@ export function crearDecisorLecturas(request: Request): DecisorLecturas {
       if (esAudioGratis(id, process.env.AUDIO_GRATIS)) return true;
       const obtenida = await cuenta();
       if ("permitido" in obtenida) return !obtenida.permitido && obtenida.estado === 503 ? null : false;
-      return obtenida.usuario ? audioSegunLecturas(obtenida.usuario, process.env.AUDIO_ACCESO, process.env.AUDIO_EMAILS_PERMITIDOS) : null;
+      return obtenida.usuario ? puedeEscuchar(obtenida.usuario, process.env.AUDIO_ACCESO, process.env.AUDIO_EMAILS_PERMITIDOS) : null;
     },
   };
 }

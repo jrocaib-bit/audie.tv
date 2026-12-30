@@ -32,7 +32,7 @@ Sin `fecha`, el día de hoy en España (Europe/Madrid). Responde 200 con celebra
 
 Todo lo que no es `texto` lleva `motivo: { codigo, texto }` y nunca `versiculos`. El motivo está en la opción, o en la lectura si no hay opciones.
 
-`audioCerrado` lista los episodios de la opción que se marcan como cerrados a quien pide. Solo informa: quien decide es `/api/audio`. Si no se ha podido saber, no viene. Con `AUDIO_ACCESO=internos` solo mira la lista interna: a una cuenta con `subscription_status = active` le marca como cerrados episodios que `/api/audio` sí le da.
+`audioCerrado` lista los episodios de la opción que `/api/audio` negaría a quien pide, con su misma regla (`puedeEscuchar`): con `AUDIO_ACCESO=internos`, ni los internos ni las cuentas con `subscription_status = active` tienen episodios cerrados. Solo informa. Si la suscripción no se puede leer, o tarda más de 1,5 segundos, `audioCerrado` no viene y el texto llega igual.
 
 Los datos de 2027 están completos: con cuenta, todas las lecturas en español llegan como `texto`. Los otros estados quedan para un fallo o para otro año con huecos. Si la aclamación del día es una fórmula litúrgica y no un pasaje de la Biblia, los datos la marcan con `oculta` y la respuesta no la trae. En la Vigilia Pascual tampoco viene, porque el salmo 118 hace de aclamación.
 

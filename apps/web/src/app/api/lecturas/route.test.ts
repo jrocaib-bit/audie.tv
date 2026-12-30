@@ -3,7 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CapituloLectura, LecturasDelDia } from "@audite/domain";
 
 type Fallo = { status?: number } | "excepcion" | null;
-const doble = vi.hoisted(() => ({ email: "ana@audite.tv", status: "none", anonima: false, fallo: null as Fallo, falloSuscripcion: false, llamadas: 0 }));
+/** `true`: responde con error. `lanza`: excepción al construir la consulta. `rechaza`: promesa rechazada. `cuelga`: no contesta. */
+type FalloSuscripcion = boolean | "lanza" | "rechaza" | "cuelga";
+const doble = vi.hoisted(() => ({ email: "ana@audite.tv", status: "none", anonima: false, fallo: null as Fallo, falloSuscripcion: false as FalloSuscripcion, llamadas: 0, consultas: 0 }));
 
 vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
@@ -15,7 +17,19 @@ vi.mock("@supabase/supabase-js", () => ({
         return { data: { user: { id: "usuario-1", email: doble.email, is_anonymous: doble.anonima } }, error: null };
       },
     },
-    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => (doble.falloSuscripcion ? { data: null, error: { message: "caída" } } : { data: { status: doble.status }, error: null }) }) }) }),
+    from: () => {
+      doble.consultas += 1;
+      if (doble.falloSuscripcion === "lanza") throw new Error("sin cliente");
+      const maybeSingle = async () => {
+        if (doble.falloSuscripcion === "rechaza") throw new Error("sin red");
+        if (doble.falloSuscripcion === "cuelga") return new Promise<never>(() => {});
+        // Con error, el dato no vale aunque diga active.
+        return { data: { status: doble.status }, error: doble.falloSuscripcion ? { message: "caída" } : null };
+      };
+      return { select: () => ({ eq: () => ({ maybeSingle }) }) };
+    },
+    rpc: async () => ({ data: true, error: null }),
+    storage: { from: () => ({ createSignedUrl: async () => ({ data: { signedUrl: "https://cdn.example/audio.mp3" }, error: null }) }) },
   }),
 }));
 
@@ -34,7 +48,7 @@ const FERIA = "?fecha=2027-01-27";
 const FRASE_EVANGELIO = "enseñar cerca del mar";
 
 beforeEach(() => {
-  Object.assign(doble, { email: "ana@audite.tv", status: "none", anonima: false, fallo: null, falloSuscripcion: false, llamadas: 0 });
+  Object.assign(doble, { email: "ana@audite.tv", status: "none", anonima: false, fallo: null, falloSuscripcion: false, llamadas: 0, consultas: 0 });
   vi.stubEnv("NODE_ENV", "test");
   vi.stubEnv("TEXTO_BIBLICO_ACTIVO", "1");
   vi.stubEnv("TEXTO_ACCESO", "");
@@ -369,17 +383,72 @@ describe("AUDIO_ACCESO=internos", () => {
     expect(await estados("token")).toEqual([200, 200, 200]);
   });
 
-  it("las lecturas de la misa siguen igual: texto con cuenta, y su indicador de audio mira solo la lista", async () => {
-    const opcion = async () => evangelio((await (await pedir(FERIA, "token")).json()) as LecturasDelDia)?.opciones[0];
-    expect(await opcion()).toMatchObject({ estado: "texto" });
-    expect((await opcion())?.audioCerrado).toBeUndefined();
-    doble.email = "otra@audite.tv";
-    for (const status of ["none", "active"]) {
-      doble.status = status;
-      expect(await opcion(), status).toMatchObject({ estado: "texto", audioCerrado: ["mc-02"] });
-    }
-    doble.falloSuscripcion = true;
-    expect(await opcion()).toMatchObject({ estado: "texto", audioCerrado: ["mc-02"] });
+  describe("indicador de audio de las lecturas de la misa", () => {
+    /** 27-12-2026: su evangelio, lc-02, ya está grabado y se puede comparar con /api/audio. */
+    const DOMINGO = "?fecha=2026-12-27";
+    const opcion = async (token?: string) => evangelio((await (await pedir(DOMINGO, token)).json()) as LecturasDelDia)?.opciones[0];
+    const audioNegado = async (token: string) => {
+      const { status } = await audioGET(new Request("http://audite.test/api/audio/lc-02", { headers: cabeceras(token) }), { params: Promise.resolve({ id: "lc-02" }) });
+      expect([200, 403]).toContain(status);
+      return status === 403;
+    };
+
+    it("coincide con /api/audio en cualquier modo, y el texto es el mismo", async () => {
+      const versiculos = (await opcion("token"))?.versiculos;
+      expect(versiculos?.length).toBeGreaterThan(0);
+      let cerrados = 0;
+      for (const modo of ["internos", "suscripcion", "", "otra-cosa"]) {
+        vi.stubEnv("AUDIO_ACCESO", modo);
+        for (const email of ["ana@audite.tv", "otra@audite.tv"]) {
+          for (const status of ["active", "none", "pending", "inactive", null]) {
+            Object.assign(doble, { email, status });
+            const servida = await opcion("token");
+            const caso = `${modo} ${email} ${status}`;
+            const negado = await audioNegado("token");
+            if (negado) cerrados += 1;
+            expect(servida?.audioCerrado, caso).toEqual(negado ? ["lc-02"] : undefined);
+            expect(servida, caso).toMatchObject({ estado: "texto", versiculos });
+          }
+        }
+      }
+      // internos: 4 de la cuenta de fuera. suscripcion: 4 de cada cuenta. Sin un modo válido: todos.
+      expect(cerrados).toBe(4 + 8 + 20);
+    });
+
+    it("con internos, Premium no ve el audio cerrado y a un interno no se le consulta la suscripción", async () => {
+      expect((await opcion("token"))?.audioCerrado).toBeUndefined();
+      expect(doble.consultas).toBe(0);
+      Object.assign(doble, { email: "otra@audite.tv", status: "active" });
+      expect((await opcion("token"))?.audioCerrado).toBeUndefined();
+      expect(doble.consultas).toBe(1);
+    });
+
+    it("si la suscripción falla o no contesta, el texto llega igual y del audio no se afirma nada", async () => {
+      Object.assign(doble, { email: "otra@audite.tv", status: "active" });
+      const bien = await (await pedir(DOMINGO, "token")).text();
+      expect(bien).toContain('"versiculos"');
+      for (const status of ["active", "none"]) {
+        for (const fallo of [true, "lanza", "rechaza", "cuelga"] as const) {
+          Object.assign(doble, { status, falloSuscripcion: fallo });
+          const respuesta = await pedir(DOMINGO, "token");
+          expect(respuesta.status, String(fallo)).toBe(200);
+          expect(await respuesta.text(), String(fallo)).toBe(bien);
+        }
+      }
+    }, 15000);
+
+    it("sin sesión o con cuenta anónima, ni texto ni audio, aunque haya active", async () => {
+      Object.assign(doble, { email: "otra@audite.tv", status: "active" });
+      const cerrada = { estado: "bloqueada", motivo: { codigo: "sin-sesion" }, audioCerrado: ["lc-02"] };
+      const sinToken = await opcion();
+      doble.anonima = true;
+      for (const servida of [sinToken, await opcion("token")]) {
+        expect(servida).toMatchObject(cerrada);
+        expect(servida?.versiculos).toBeUndefined();
+      }
+      expect(await audioNegado("token")).toBe(true);
+      expect(doble.consultas).toBe(0);
+    });
   });
 });
 

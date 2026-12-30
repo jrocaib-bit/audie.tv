@@ -49,14 +49,6 @@ export function haceFaltaSuscripcion(usuario: UsuarioAudio, modo: string | undef
   return acceso === "suscripcion";
 }
 
-/**
- * Solo para el indicador informativo de las lecturas de la misa (`crearDecisorLecturas`). En `internos` mira la
- * lista y no la suscripción, así que a una cuenta Premium le marca como cerrado un audio que /api/audio sí le da.
- */
-export function audioSegunLecturas(usuario: UsuarioAudio, modo: string | undefined, permitidos: string | undefined): boolean {
-  return modoDeAudio(modo) === "internos" ? esInterno(usuario, permitidos) : puedeEscuchar(usuario, modo, permitidos);
-}
-
 export function destinoSiFalla(estado: number, lang: "es" | "en"): string | null {
   if (estado === 401) return `/${lang}/entrar`;
   if (estado === 403) return `/${lang}/membresia`;
