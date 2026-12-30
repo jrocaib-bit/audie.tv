@@ -13,10 +13,12 @@ import { haptico, useMovimientoReducido, type Paleta } from "./tema";
 
 /** Lo que se desplaza la tarjeta al deslizar: sigue al dedo a medias y con tope, como pista discreta. */
 const DESLIZ_MAX = 36;
+/** Zona táctil del botón de cerrar y su separación del borde derecho de la tarjeta. */
+const CERRAR = { lado: 44, margen: 4 } as const;
 
-type Props = { c: Paleta; sobrePestanas?: boolean; src: string; titulo: string; subtitulo: string; duracion: number; jugando: boolean; etiquetaPlay: string; cargando?: boolean; error?: string; haySiguiente?: boolean; onSiguiente?: () => void; etiquetaSiguiente?: string; hayAnterior?: boolean; onAnterior?: () => void; onToggle: () => void; onAbrir: () => void };
+type Props = { c: Paleta; sobrePestanas?: boolean; src: string; titulo: string; subtitulo: string; duracion: number; jugando: boolean; etiquetaPlay: string; cargando?: boolean; error?: string; haySiguiente?: boolean; onSiguiente?: () => void; etiquetaSiguiente?: string; hayAnterior?: boolean; onAnterior?: () => void; onToggle: () => void; onAbrir: () => void; onCerrar: () => void; etiquetaCerrar: string };
 
-export function MiniPlayer({ c, sobrePestanas = true, src, titulo, subtitulo, duracion, jugando, etiquetaPlay, cargando, error, haySiguiente, onSiguiente, etiquetaSiguiente, hayAnterior, onAnterior, onToggle, onAbrir }: Props) {
+export function MiniPlayer({ c, sobrePestanas = true, src, titulo, subtitulo, duracion, jugando, etiquetaPlay, cargando, error, haySiguiente, onSiguiente, etiquetaSiguiente, hayAnterior, onAnterior, onToggle, onAbrir, onCerrar, etiquetaCerrar }: Props) {
   const insets = useSafeAreaInsets();
   const reducir = useMovimientoReducido();
   const desliz = useRef(new Animated.Value(0)).current;
@@ -55,7 +57,7 @@ export function MiniPlayer({ c, sobrePestanas = true, src, titulo, subtitulo, du
     <View pointerEvents="box-none" style={{ paddingHorizontal: sobrePestanas ? BARRA.margenLateral : 10, paddingBottom: abajo, backgroundColor: sobrePestanas ? "transparent" : c.bg }}>
       <Animated.View {...pan.panHandlers} style={{ transform: [{ translateX: desliz }] }}>
       <Pulsable onPress={onAbrir} label={titulo} escala={0.985} style={{ height: sobrePestanas ? BARRA.altoMini : undefined, justifyContent: "space-between", borderRadius: 22, backgroundColor: "#1B1815", borderWidth: 1, borderColor: "#2E2924", overflow: "hidden", boxShadow: sobrePestanas ? SOMBRA_FLOTANTE : undefined }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 8, paddingRight: 12 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 8, paddingRight: CERRAR.lado + CERRAR.margen }}>
           <ObraMarco src={src} style={{ width: 52, height: 52, borderRadius: 12 }} desenfoque={12} />
           <View style={{ flex: 1 }}>
             <Text numberOfLines={1} style={{ color: c.ink, fontFamily: fonts.serif, fontSize: 17 }}>{titulo}</Text>
@@ -71,6 +73,10 @@ export function MiniPlayer({ c, sobrePestanas = true, src, titulo, subtitulo, du
           ) : null}
         </View>
         <BarraMini duracion={duracion} />
+      </Pulsable>
+      {/* Hermano de la tarjeta y no hijo: pulsarlo no abre el reproductor y el lector de pantalla lo enfoca aparte. */}
+      <Pulsable onPress={onCerrar} label={etiquetaCerrar} haptica escala={0.88} style={{ position: "absolute", top: 13, right: CERRAR.margen, width: CERRAR.lado, height: CERRAR.lado, alignItems: "center", justifyContent: "center" }}>
+        <Icono nombre="cerrar" size={20} color={c.muted} />
       </Pulsable>
       </Animated.View>
     </View>

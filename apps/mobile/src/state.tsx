@@ -149,10 +149,15 @@ type MobileLibrary = {
   restart: () => void;
   setRate: (rate: PlaybackRate) => void;
   setSleep: (minutes: SleepMinutes | null) => void;
+  /** La persona cerró el mini reproductor. Vuelve a verse al reproducir algo. */
+  reproductorCerrado: boolean;
+  /** Detiene el audio, guarda la posición, quita los controles del sistema y oculta el mini reproductor. */
+  cerrarReproductor: () => void;
   sleepLabel: string | null;
 };
 
 const CLAVE_PENDIENTE = "audite.pendiente.v1";
+const CLAVE_CERRADO = "audite.reproductor-cerrado.v1";
 
 const MobileContext = createContext<MobileLibrary | null>(null);
 const RelojContext = createContext<Reloj>(crearReloj());
@@ -225,6 +230,15 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
     setPendienteEstado(id);
     if (id) void AsyncStorage.setItem(CLAVE_PENDIENTE, id);
     else void AsyncStorage.removeItem(CLAVE_PENDIENTE);
+  }, []);
+  const [reproductorCerrado, setCerradoEstado] = useState(false);
+  const cerradoRef = useRef(false);
+  const fijarCerrado = useCallback((cerrado: boolean) => {
+    if (cerradoRef.current === cerrado) return;
+    cerradoRef.current = cerrado;
+    setCerradoEstado(cerrado);
+    if (cerrado) void AsyncStorage.setItem(CLAVE_CERRADO, "1");
+    else void AsyncStorage.removeItem(CLAVE_CERRADO);
   }, []);
   const ids = useMemo(() => playableIds(catalog), []);
   const episode = (currentId ? episodiosPorId.get(currentId) : null) ?? primero;
@@ -425,7 +439,6 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
         busquedaRef.current = nuevaBusqueda(resume, Date.now());
         refrescarBloqueo(ids.length - 1);
         setLoadedId(target.id);
-        playedSinceLoad.current = true;
         if (reproducir) {
           reafirmarSesion();
           playlist.play();
@@ -446,6 +459,7 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
     (id: string, opciones: { forzar?: boolean; contexto?: ContextoCola; pos?: number; reproducir?: boolean } = {}) => {
       const target = episodiosPorId.get(id);
       if (!target) return;
+      fijarCerrado(false);
       // El contexto: el que se pide, o el actual si el episodio está en su cola, o su libro.
       let ctx = opciones.contexto ?? contextoRef.current;
       let cola = opciones.contexto ? construirCola(opciones.contexto, fuentesCola) : colaRef.current;
@@ -488,7 +502,7 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
       setErrorAudio(null);
       void loadEpisode(target, opciones.reproducir ?? true);
     },
-    [fijarContexto, loadEpisode, playlist, repintarEn, setPendiente],
+    [fijarCerrado, fijarContexto, loadEpisode, playlist, repintarEn, setPendiente],
   );
   playEpisodeRef.current = (id) => reproducirEpisodio(id);
 
@@ -595,12 +609,13 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
     restored.current = true;
     let active = true;
     void (async () => {
-      const [storedSettings, storedProgress, storedPath, storedCurrent, storedCola] = await Promise.all([
+      const [storedSettings, storedProgress, storedPath, storedCurrent, storedCola, storedCerrado] = await Promise.all([
         readJson(STORAGE_KEYS.settings),
         readJson(STORAGE_KEYS.progress),
         readJson(STORAGE_KEYS.path),
         AsyncStorage.getItem(STORAGE_KEYS.current),
         readJson(CLAVE_COLA),
+        AsyncStorage.getItem(CLAVE_CERRADO),
       ]);
       if (!active) return;
       const nextSettings = parseSettings(storedSettings);
@@ -624,12 +639,14 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
       contextoRef.current = guardada;
       colaRef.current = construirCola(guardada, fuentesCola);
       setContextoEstado(guardada);
+      // Si ya se pidió reproducir algo mientras se leía, manda eso.
+      if (storedCerrado === "1" && loadToken.current === 0) fijarCerrado(true);
       setHydrated(true);
     })();
     return () => {
       active = false;
     };
-  }, [ids, primero]);
+  }, [fijarCerrado, ids, primero]);
 
   useEffect(() => {
     const remoto = supabaseApp();
@@ -672,10 +689,12 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
   });
 
   useEffect(() => {
-    if (!status.playing) return;
-    playedSinceLoad.current = true;
-    reafirmarSesion();
+    if (status.playing) reafirmarSesion();
   }, [status.playing, reafirmarSesion]);
+  // Hasta que suena, el reproductor puede informar 0: guardar entonces borraría la posición de la que se parte.
+  useEffect(() => {
+    if (status.playing && loadedId) playedSinceLoad.current = true;
+  }, [status.playing, loadedId]);
 
   useEffect(() => {
     if (!hydrated || !episode || !cargado || !playedSinceLoad.current) return;
@@ -772,6 +791,7 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
       if (!episode) return;
       const destino = limitar(seconds, 0, episode.durationSeconds);
       if (loadedIdRef.current === episode.id) {
+        playedSinceLoad.current = true;
         busquedaRef.current = nuevaBusqueda(destino, Date.now());
         repintarEn(ESPERA_BUSQUEDA_MS);
       }
@@ -878,6 +898,31 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
   });
   const fijarSueno = useEstable((minutes: SleepMinutes | null) => setSleepUntil(minutes ? sleepDeadline(minutes, Date.now()) : null));
   const tiempoActual = useEstable(() => reloj.get());
+  const cerrarReproductor = useEstable(() => {
+    // Al acabar el último episodio el nativo puede informar 0: ese valor no pisa lo guardado.
+    if (ultimaPosicion.current.t > 0) guardarAvanceRef.current();
+    // Invalida las cargas y ampliaciones a medias: al terminar no arrancan el audio ni tocan la lista.
+    loadToken.current += 1;
+    loadedIdRef.current = null;
+    ventanaRef.current = [];
+    indiceEsperado.current = 0;
+    playedSinceLoad.current = false;
+    busquedaRef.current = null;
+    intencionRef.current = nuevaIntencion(false, Date.now());
+    setLoadedId(null);
+    setErrorAudio(null);
+    setEstadoAudio("inactivo");
+    // Lo que esperaba a tener cuenta tampoco arranca solo después de cerrar.
+    if (pendiente) setPendiente(null);
+    fijarCerrado(true);
+    try {
+      playlist.pause();
+      playlist.clear();
+      playlist.clearLockScreenControls();
+    } catch (error) {
+      console.warn("[audio] cerrar", error);
+    }
+  });
 
   const daily = useMemo(
     () => dailyListening({ path, progress, playableIds: ids, durations: duraciones, plannedMinutes: settings.dailyMinutes }),
@@ -921,10 +966,12 @@ export function MobileProvider({ children }: { children: React.ReactNode }) {
       setRate: fijarVelocidad,
       setSleep: fijarSueno,
       sleepLabel,
+      reproductorCerrado,
+      cerrarReproductor,
     }),
     // Las funciones son estables (useEstable). Aquí solo entra lo que se pinta.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [settings, progress, path, hydrated, daily, sonando, sesion, pendiente, episode, loadedId, tieneActualGuardado, estadoAudio, errorAudio, contexto, colaIds, posCola, sleepLabel],
+    [settings, progress, path, hydrated, daily, sonando, sesion, pendiente, episode, loadedId, tieneActualGuardado, estadoAudio, errorAudio, contexto, colaIds, posCola, sleepLabel, reproductorCerrado],
   );
 
   return (

@@ -32,7 +32,7 @@ function Shell() {
   const listoPendiente = pendienteListo(library.pendiente, Boolean(library.sesion));
   const enPestana = RUTAS_PESTANAS.includes(path);
   const insets = useSafeAreaInsets();
-  const conMini = debeMostrarMini({ path, cargado: Boolean(cargado) }) && Boolean(cargado);
+  const conMini = debeMostrarMini({ path, cargado: Boolean(cargado), cerrado: library.reproductorCerrado }) && Boolean(cargado);
   const hueco = huecoInferior({ pestanas: enPestana, mini: conMini, insetInferior: insets.bottom });
   // La obra del mini y la de los vecinos quedan en caché: al pasar de episodio la imagen ya está.
   usePrecargaObras([cargado?.info.src, srcDeEpisodio(vecino(cola.ids, cola.pos, -1, cola.grabado)?.id), srcDeEpisodio(vecino(cola.ids, cola.pos, 1, cola.grabado)?.id)]);
@@ -80,6 +80,8 @@ function Shell() {
         hayAnterior={cola.hayAnterior}
         onAnterior={() => library.anterior({ directo: true })}
         onAbrir={() => router.push("/ahora")}
+        onCerrar={library.cerrarReproductor}
+        etiquetaCerrar={t.cerrarReproductor}
       />
     ) : null;
 
